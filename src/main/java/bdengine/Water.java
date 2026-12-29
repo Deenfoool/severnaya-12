@@ -35,7 +35,7 @@ final class Water {
             for(var m:game.scene.markers)if(m.type().equals("emitter")&&flow.containsKey(m.get("id",""))){
                 boolean flushing=flushes.containsKey(m.get("id",""));
                 double d=m.world().distanceTo(new net.minecraft.world.phys.Vec3(game.x,game.heightEye,game.z));
-                if(d<6)Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
+                if(d<6)Minecraft.getInstance().getSoundManager().play(StationAudio.object(
                     flushing?SoundEvents.GENERIC_SPLASH:SoundEvents.AMBIENT_UNDERWATER_EXIT,flushing?.76f:1.55f,(float)(.45*(1-d/6))));
             }
             nextSound=time+(!flushes.isEmpty()?1.2:.81);

@@ -45,6 +45,21 @@ final class WindAudio implements AutoCloseable {
             nextPlay[i]=now+2_000_000_000L;
         }
     }
+    private Layer van;
+    private double duck=1;
+    void ride(double dt,double outside,boolean speech){
+        duck+=((speech?.27:1)-duck)*(-Math.expm1(-dt*(speech?14:3)));
+        update(dt,21,outside,false);
+        if(van==null){
+            van=new Layer("diesel",SoundSource.BLOCKS);
+            Minecraft.getInstance().getSoundManager().play(van);
+        }
+        van.mix((float)(.16*duck),.87f);
+    }
+    void endRide(){
+        if(van!=null){Minecraft.getInstance().getSoundManager().stop(van);van=null;}
+        duck=1;
+    }
     private double level,exposed;
     private long retry;
     void update(double dt,double speed,double outside,boolean muted){
@@ -62,8 +77,8 @@ final class WindAudio implements AutoCloseable {
         level+=(Math.min(1,speed/24)-level)*(-Math.expm1(-dt*1.6));
         exposed+=(outside-exposed)*(-Math.expm1(-dt*3));
         float rate=(float)(.82+.31*level);
-        low.mix(muted?0:(float)(level*(.22+.33*exposed)),rate);
-        high.mix(muted?0:(float)(level*level*(.028+.6*exposed)),rate);
+        low.mix(muted?0:(float)(duck*level*(.22+.33*exposed)),rate);
+        high.mix(muted?0:(float)(duck*level*level*(.028+.6*exposed)),rate);
     }
     void station(Expedition game,double dt){
         boolean inside=game.heightEye<5&&game.x>=0&&game.x<=28.5&&game.z>=0&&game.z<=19.5;

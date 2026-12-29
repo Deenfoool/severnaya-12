@@ -64,10 +64,22 @@ public class Probe {
         if(!path.toAbsolutePath().getParent().getParent().endsWith("probe"))return;
         try{
             game.init(mc,mc.getWindow().getGuiScaledWidth(),mc.getWindow().getGuiScaledHeight());
+            game.paused=true;game.keyPressed(77,0,0);
+            if(!game.audioPage||game.children().size()!=7)throw new IOException("Pause mixer");
+            var slider=(net.minecraft.client.gui.components.AbstractSliderButton)game.children().get(1);
+            var volume=mc.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.VOICE);
+            double previous=volume.get();
+            game.mouseClicked(slider.getX()+slider.getWidth()/2.,slider.getY()+9,0);
+            game.mouseReleased(slider.getX()+slider.getWidth()/2.,slider.getY()+9,0);
+            if(Math.abs(volume.get()-.5)>.03)throw new IOException("Voice slider");
+            volume.set(previous);game.keyPressed(256,0,0);game.paused=false;
             var clip=game.opening.join();
-            for(int frame:new int[]{0,160,470,1160,1280,1375}){
+            for(int frame:new int[]{0,160,470,910,1160,1280,1325,1375}){
                 clip.frame=frame;
                 clip.play(game,e.getGuiGraphics());e.getGuiGraphics().flush();
+                String expected=switch(frame){case 470->"INTRO_A_001";case 910->"INTRO_A_002";case 1325->"INTRO_A_003";default->"";};
+                if(!expected.isEmpty()&&(!expected.equals(game.voice.current)||!mc.getSoundManager().isActive(game.voice.sound)))
+                    throw new IOException("Intro voice at frame "+frame);
                 try(var img=Screenshot.takeScreenshot(mc.getMainRenderTarget())){img.writeToFile(new File("intro"+frame+".png"));}
             }
             clip.frame=1388;clip.play(game,e.getGuiGraphics());e.getGuiGraphics().flush();

@@ -157,7 +157,7 @@ final class Expedition extends Screen {
             if(hand.swing>0)return;
             hand.swing=1;
             if(scene.distance<=1.65)Minecraft.getInstance().getSoundManager().play(
-                net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.WOOD_HIT,.78f,.8f));
+                StationAudio.object(net.minecraft.sounds.SoundEvents.WOOD_HIT,.78f,.8f));
         }else hand.inspect=!hand.inspect;
     }
     void flashlight(){
@@ -201,7 +201,13 @@ final class Expedition extends Screen {
         file=resume?last():folder().resolve(UUID.randomUUID()+".sav");
     }
     long win(){return minecraft.getWindow().getWindow();}
-    protected void init(){minecraft.getWindow().setTitle("Северная-12");}
+    final StationAudio audio=new StationAudio();
+    boolean audioPage;
+    void closeAudio(){audio.close();audioPage=false;clearWidgets();}
+    protected void init(){
+        minecraft.getWindow().setTitle("Северная-12");
+        if(audioPage)audio.controls(width/2-100,height/2-72,200,w->addRenderableWidget(w),this::closeAudio);
+    }
     void capture(boolean on){
         if(captured==on)return;
         captured=on;
@@ -334,7 +340,7 @@ final class Expedition extends Screen {
             board(false);scene.strip=new RecorderView(this,i);
             return;
         }
-        Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(CLICK_ON,1f,.42f));
+        Minecraft.getInstance().getSoundManager().play(StationAudio.object(CLICK_ON,1f,.42f));
         save();
     }
     private void instrumentHint(GuiGraphics g){
@@ -356,7 +362,7 @@ final class Expedition extends Screen {
     private void operate(int channel,int direction){
         var diesel=scene.machinery.diesel;
         String message=direction==0?diesel.use(channel):diesel.adjust(channel,direction);
-        minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+        minecraft.getSoundManager().play(StationAudio.object(
             diesel.position(channel)>0?CLICK_ON:CLICK_OFF,Diesel.valve(channel)?.65f:.85f,.55f));
         notice(message);
         save();
@@ -382,7 +388,7 @@ final class Expedition extends Screen {
             String id=control.get("group","main");
             scene.toggle(id);
             var sound=scene.off.contains(id)?CLICK_OFF:CLICK_ON;
-            Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(sound,1f,.77f));
+            Minecraft.getInstance().getSoundManager().play(StationAudio.object(sound,1f,.77f));
             notice(control.name()+(scene.off.contains(id)?" — свет выключен":" — свет включён"));
         }else if(target!=null){
             if(target instanceof Machinery.Pump)operate(75,0);
@@ -548,6 +554,11 @@ final class Expedition extends Screen {
         return super.mouseReleased(a,b,button);
     }
     public boolean keyPressed(int key,int scan,int mods){
+        if(audioPage){
+            if(key==GLFW_KEY_ESCAPE){closeAudio();return true;}
+            return super.keyPressed(key,scan,mods);
+        }
+        if(paused&&key==GLFW_KEY_M){audioPage=true;rebuildWidgets();return true;}
         if(active&&scene.strip!=null&&!paused){
             if(key==GLFW_KEY_ESCAPE||key==GLFW_KEY_Q)scene.strip.back();
             if(key==GLFW_KEY_LEFT||key==GLFW_KEY_RIGHT)scene.strip.step(key==GLFW_KEY_LEFT?-1:1);
@@ -666,6 +677,7 @@ final class Expedition extends Screen {
         return true;
     }
     public boolean mouseClicked(double a,double b,int button){
+        if(audioPage)return super.mouseClicked(a,b,button);
         if(active&&scene.strip!=null){
             if(button==1)scene.strip.back();
             if(button==0)scene.strip.click(this);
@@ -836,13 +848,14 @@ final class Expedition extends Screen {
         boolean waiting=dispatch.pending==2;
         var state=new DayOne.State(inside,scene.machinery.diesel.power(),scene.weather.speed>=8,period,time.getHour()>=22&&!waiting);
         if(shift.tick(dt,state))minecraft.getSoundManager().play(
-            net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+            StationAudio.object(
                 net.minecraft.sounds.SoundEvents.IRON_TRAPDOOR_CLOSE,.69f,.67f));
     }
     CompletableFuture<Intro> opening;
     Intro movie;
     private void endMovie(){
         voice.play("");
+        windAudio.endRide();
         if(movie!=null)movie.close();
         movie=null;opening=null;
     }
@@ -858,7 +871,7 @@ final class Expedition extends Screen {
             if(opening!=null)try{
                 if(!opening.isDone()){waitScreen(g);return;}
                 if(movie==null)movie=opening.join();
-                windAudio.update(dt,21,movie.frame<movie.passengerFrame()?1:.15,false);
+                windAudio.ride(dt,movie.frame<movie.passengerFrame()?1:.15,!voice.current.isEmpty());
                 if(movie.play(this,g)) {
                     if(movie.road!=null||scene!=null||!loading.isDone())return;
                 }else endMovie();
@@ -922,6 +935,11 @@ final class Expedition extends Screen {
         }
         if(paused){
             g.fill(0,0,width,height,0xbb080f18);
+            if(audioPage){
+                g.drawCenteredString(font,"Звук",width/2,height/2-90,Engine.GOLD);
+                super.render(g,ax,ay,partial);return;
+            }
+            g.drawCenteredString(font,"M   /   Настройки звука",width/2,height/2+60,0xffdce7ed);
             g.drawCenteredString(font,"С Е В Е Р Н А Я   /   1 2",width/2,height/2-30,Engine.GOLD);
             g.drawCenteredString(font,"Esc   /   Продолжить",width/2,height/2,0xffffffff);
             g.drawCenteredString(font,"Enter   /   Сохранить и выйти в меню",width/2,height/2+20,0xffdce7ed);

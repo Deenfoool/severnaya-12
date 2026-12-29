@@ -101,7 +101,7 @@ final class Fixture {
             default->state?net.minecraft.sounds.SoundEvents.WOODEN_TRAPDOOR_OPEN:net.minecraft.sounds.SoundEvents.WOODEN_TRAPDOOR_CLOSE;
         };
         net.minecraft.client.Minecraft.getInstance().getSoundManager().play(
-            net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(sound,.86f,.45f));
+            StationAudio.object(sound,.86f,.45f));
         game.save();
     }
 }

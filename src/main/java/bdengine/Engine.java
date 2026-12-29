@@ -32,13 +32,15 @@ public class Engine {
         MenuFilm.Route route=HOME;
         MenuFilm film;
         CompletableFuture<MenuFilm> loading;
-        boolean moving,back,failed,captionPage;
+        boolean moving,back,failed,captionPage,audioPage;
+        final StationAudio audio=new StationAudio();
         double position,fade;
         long last;
         int left,top,panel;
         Home(){super(Component.literal("Северная-12"));}
         public boolean shouldCloseOnEsc(){return route!=HOME;}
         public void onClose(){
+            if(audioPage){audio.close();audioPage=false;rebuildWidgets();return;}
             if(captionPage){captionPage=false;rebuildWidgets();return;}
             if(route==HOME)return;
             moving=back=true;clearWidgets();
@@ -79,7 +81,7 @@ public class Engine {
             },Engine.ASSET_LOADER);
             left=Math.max(12,width/13);
             panel=Math.min(width-left*2,route==VAN?248:178);
-            top=Math.max(8,(height-(route==HOME?153:202))/2);
+            top=Math.max(8,(height-(route==HOME?153:222))/2);
             if(moving)return;
             if(route==HOME){
                 row(0,"Новая игра",()->travel(VAN));
@@ -93,6 +95,7 @@ public class Engine {
                 row(2,"Сложная","Открывайте двери вблизи, без подсказок.",()->start(Difficulty.HARD));
                 row(3,"Назад",this::onClose);
             }else{
+                if(audioPage){audio.controls(left,top+51,panel,w->addRenderableWidget(w),this::onClose);return;}
                 if(captionPage){
                     row(0,"Субтитры   /   "+(Subtitles.enabled?"Вкл":"Выкл"),()->{
                         Subtitles.enabled=!Subtitles.enabled;captionSave();
@@ -121,13 +124,15 @@ public class Engine {
                     o.framerateLimit().set(f>=140?30:f>=120?140:f+30);save();
                 });
                 row(4,"Субтитры",()->{captionPage=true;rebuildWidgets();});
-                row(5,"Все настройки игры",()->minecraft.setScreen(new OptionsScreen(this,o)));
-                row(6,"Назад",this::onClose);
+                row(5,"Звук",()->{audioPage=true;rebuildWidgets();});
+                row(6,"Все настройки игры",()->minecraft.setScreen(new OptionsScreen(this,o)));
+                row(7,"Назад",this::onClose);
             }
         }
         void captionSave(){Subtitles.save();rebuildWidgets();}
         void save(){minecraft.options.save();rebuildWidgets();}
         @Override public void removed(){
+            if(audioPage)audio.close();
             if(film!=null)film.close();
             film=null;loading=null;last=0;fade=0;
         }
@@ -177,7 +182,7 @@ public class Engine {
             g.pose().pushPose();g.pose().translate(left,top+15,0);
             float scale=route==HOME?2.65f:2.2f;
             g.pose().scale(scale,scale,1);
-            g.drawString(font,route==VAN?"Сложность":captionPage?"Субтитры":route==WORKSHOP?"Настройки":"СЕВЕРНАЯ-12",0,0,0xfffff1df,false);
+            g.drawString(font,route==VAN?"Сложность":audioPage?"Звук":captionPage?"Субтитры":route==WORKSHOP?"Настройки":"СЕВЕРНАЯ-12",0,0,0xfffff1df,false);
             g.pose().popPose();
             g.fill(left,top+41,left+32,top+43,GOLD);
             if(height>242)g.drawString(font,failed?"Не удалось загрузить сцену меню":film==null?"Загрузка станции…":"BD ENGINE   /   2.8.2",left,height-19,0xffa5b4bb,false);
