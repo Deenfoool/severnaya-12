@@ -25,6 +25,13 @@ final class Diesel {
         if(!running[i])return 0;
         return .65+.35*feed[i]+(power()&&online(i)?1.35:0);
     }
+    private static final String[] FEED={"закрыта","эконом","полная"};
+    String hint(int n,String name){
+        if(n==76)return closed[76]?"Бак открыт   E   Закрыть кран":"Бак закрыт   E   Открыть кран";
+        if(n!=21&&n!=23)return "E   "+name;
+        int i=(n-21)/2, mode=feed[i];
+        return "ДГ-"+(i+1)+"   Подача "+FEED[mode]+"   E → "+FEED[(mode+1)%3];
+    }
     String status(){
         return String.format(Locale.ROOT,"%.1f л   %.2f л/ч   %s",litres,rate(0)+rate(1),power()?"Сеть 380 В":"Сеть отключена");
     }

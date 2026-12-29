@@ -726,7 +726,7 @@ final class Expedition extends Screen {
             g.drawCenteredString(font,"E   "+(diesel.transfer?"Остановить насос":"Наполнить бак")+"   Резерв "+(int)diesel.reserve+" л",width/2,height-65,Engine.GOLD);
             g.drawCenteredString(font,diesel.status(),width/2,height-53,0xffe6edf2);
         }else if(target instanceof Machinery.Drive d){
-            g.drawCenteredString(font,"E   "+d.name,width/2,height-65,Engine.GOLD);
+            g.drawCenteredString(font,scene.machinery.diesel.hint(d.number,d.name),width/2,height-65,Engine.GOLD);
             g.drawCenteredString(font,scene.machinery.diesel.status(),width/2,height-53,0xffe6edf2);
         }else if(target!=null&&target.fixture!=null){
             g.drawCenteredString(font,"E   /   "+target.fixture.hint(),width/2,height-54,Engine.GOLD);

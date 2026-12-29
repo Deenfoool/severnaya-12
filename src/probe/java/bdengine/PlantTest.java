@@ -15,7 +15,11 @@ final class PlantTest {
         plant.use(19);check(!plant.power(),"isolated standby");
         plant.use(56);check(plant.power(),"connect standby");
         plant.use(45);check(!plant.power(),"breaker");
-        plant.use(45);plant.use(23);check(!plant.power(),"feed closed");
+        plant.use(45);
+        check(plant.hint(23,"").endsWith("→ закрыта"),"next feed");
+        plant.use(23);
+        check(plant.hint(23,"").contains("закрыта   E → эконом"),"closed feed");
+        check(!plant.power(),"feed closed");
         plant.use(23);plant.use(19);check(plant.power(),"economy restart");
         var save=new Properties();
         plant.save(save);
