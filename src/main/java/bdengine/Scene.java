@@ -28,7 +28,7 @@ final class Scene implements AutoCloseable {
     final Labels labels=new Labels();
     final Weather weather=new Weather();
     RecorderView strip;
-    final Machinery machinery=new Machinery();
+    final Machinery machinery=new Machinery(this);
     final Radio radio=new Radio();
     final FieldBook field=new FieldBook();
     final TabletRig tablet=new TabletRig(this);
@@ -282,7 +282,7 @@ final class Scene implements AutoCloseable {
             String switchId=null;
             if(intro==null){
                 switch(string(n,"name","")){
-                    case "07 • Трубопроводы • расходный бак" -> groups.add(Machinery.pump(m));
+                    case "07 • Трубопроводы • расходный бак" -> groups.add(machinery.pump(m));
                     case "09 • Связь и печать" -> Radio.install(this,m);
                     case "04 • Самописцы • давление и температура" -> {
                         for(int i=0;i<2;i++)machinery.bodies[i]=new RecorderBody(this,m,i);
@@ -515,6 +515,7 @@ final class Scene implements AutoCloseable {
         distance=hit==null?Double.NaN:Math.sqrt(best);
         if(distance>reach){aimed=null;surface=null;return null;}
         if(hit instanceof Machinery.Drive d&&d.interactive())return d;
+        if(hit instanceof Machinery.Pump)return hit;
         if(hit instanceof RecorderBody.Control)return hit;
         return hit==building||hit!=null&&(hit.rocker!=null||hit.motion!=null)?null:hit;
     }

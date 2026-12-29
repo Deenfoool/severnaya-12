@@ -107,6 +107,9 @@ final class Expedition extends Screen {
         if(active&&scene.paper.active()){scene.paper.scroll(delta);return true;}
         if(active&&scene.pc.active()){scene.pc.wheel(delta);return true;}
         if(bag)select(selected-(int)Math.signum(delta));
+        else if(active&&!paused&&!rest.active()&&!scene.hand.placing&&!scene.tablet.visible()
+                &&target instanceof Machinery.Drive d&&Diesel.valve(d.number)&&delta!=0)
+            operate(d.number,(int)Math.signum(delta));
         else if(active&&!paused&&!rest.active()&&!scene.hand.placing&&target instanceof RecorderBody.Control c&&c.type==RecorderBody.Type.DIAL)
             instrumentUse(-(int)Math.signum(delta),false);
         else if(active&&!paused&&scene.tablet.visible())turnPage(-(int)Math.signum(delta));
@@ -336,6 +339,14 @@ final class Expedition extends Screen {
         g.drawCenteredString(font,RecorderLog.TITLE[i]+"   ·   "+status,width/2,height-65,0xffeee6d4);
         g.drawCenteredString(font,action,width/2,height-53,Engine.GOLD);
     }
+    private void operate(int channel,int direction){
+        var diesel=scene.machinery.diesel;
+        String message=direction==0?diesel.use(channel):diesel.adjust(channel,direction);
+        minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+            diesel.position(channel)>0?CLICK_ON:CLICK_OFF,Diesel.valve(channel)?.65f:.85f,.55f));
+        notice(message);
+        save();
+    }
     void use(){
         if(instrument()>=0){instrumentUse(1,false);return;}
         if(scene.aimed!=null){
@@ -355,14 +366,9 @@ final class Expedition extends Screen {
             Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(sound,1f,.77f));
             notice(control.name()+(scene.off.contains(id)?" — свет выключен":" — свет включён"));
         }else if(target!=null){
-            if(target instanceof Machinery.Pump){
-                var diesel=scene.machinery.diesel;
-                diesel.use(75);
-                notice(diesel.transfer?"Перекачка начата":"Насос остановлен");save();
-            }else if(target instanceof Machinery.Drive d){
-                scene.machinery.diesel.use(d.number);
-                notice(d.name+"   "+scene.machinery.diesel.status());save();
-            }else if(target.fixture!=null)target.fixture.use(this);else target.open=!target.open;
+            if(target instanceof Machinery.Pump)operate(75,0);
+            else if(target instanceof Machinery.Drive d)operate(d.number,0);
+            else if(target.fixture!=null)target.fixture.use(this);else target.open=!target.open;
         }
     }
     void toggleFlight(){
@@ -606,6 +612,10 @@ final class Expedition extends Screen {
             scene.pc.pointer(mx[0]/w.getScreenWidth(),my[0]/w.getScreenHeight());
             scene.pc.click(button,true);return true;
         }
+        if(button==0&&!bag&&!scene.hand.placing&&!scene.tablet.visible()&&
+            (target instanceof Machinery.Pump||target instanceof Machinery.Drive d&&!d.recorder())){
+            use();return true;
+        }
         if(!bag&&!scene.hand.placing&&instrument()>=0&&button==0&&!scene.tablet.visible()&&scene.hand.held==null){
             instrumentUse(1,false);return true;
         }
@@ -640,6 +650,11 @@ final class Expedition extends Screen {
         }
         seconds+=dt;scene.time(gameTime().toLocalTime().toSecondOfDay()+seconds%1);scene.weather.update(scene.field,seconds,dt,day());
         scene.machinery.update(seconds,dt,scene.weather);
+        if(scene.machinery.diesel.alarm!=null){
+            notice(scene.machinery.diesel.alarm);
+            scene.machinery.diesel.alarm=null;
+            save();
+        }
         if(!scene.machinery.diesel.power()&&scene.pc.active())scene.pc.leave(this);
         if(scene.pc.active()){
             scene.tablet.update(dt,0,0,0);advanceWorld(dt);scene.pc.tick(this,dt);

@@ -86,6 +86,18 @@ public class Probe {
             config.setProperty("weather","0 0 -31 1 0 0 0 0 0");weather.restore(config);
             weather.update(scene.field,0,0,1);
             scene.machinery.update(0,0,weather);scene.prepare();scene.off.clear();
+            int plantMeters=0;
+            for(var drive:scene.machinery.drives){
+                if(drive.recorder())continue;
+                if(drive.parts.isEmpty())throw new IOException("Empty generator mesh "+drive.channel);
+                double expected=scene.machinery.diesel.reading(drive.number);
+                if(!Double.isFinite(expected))continue;
+                var sample=scene.field.reading(drive.channel);
+                if(sample==null||Math.abs(sample.value()-expected)>1e-5)
+                    throw new IOException("Generator reading "+drive.channel);
+                plantMeters++;
+            }
+            if(plantMeters!=18)throw new IOException("Generator meters "+plantMeters);
             scene.time(36630);
             eye=3.057f;shot(scene,"radio-clock",20.64,2.25,0,0);
             eye=3.428f;shot(scene,"shift-clock",9.665,8.15,Math.PI,0);

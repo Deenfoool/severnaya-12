@@ -30,5 +30,21 @@
         "preload": true
       }
     ]
+  },
+  "diesel": {
+    "sounds": [
+      {
+        "name": "bdengine:diesel",
+        "preload": true
+      }
+    ]
+  },
+  "pump": {
+    "sounds": [
+      {
+        "name": "bdengine:pump",
+        "preload": true
+      }
+    ]
   }
 }

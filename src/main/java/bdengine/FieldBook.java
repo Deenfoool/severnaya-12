@@ -92,6 +92,7 @@ final class FieldBook {
         String id = mark.get("id", "");
         String unit = mark.get("unit", "");
         String channel = mark.get("channel", "");
+        if(id.equals("gen36_075"))unit="л";
         if (channel.isEmpty() || unit.isEmpty() || "fraction".equals(unit) || "spin".equals(mark.get("mode", ""))) return null;
         String signal = mark.get("signal", "");
         int precision = switch (signal) {
@@ -108,6 +109,11 @@ final class FieldBook {
         double score = Double.POSITIVE_INFINITY;
         for (Point point : candidates()) {
             Vec3 delta = point.marker.world().subtract(eye);
+            if(point.channel.equals("gen36_075")){
+                // The exported pivot sits at the bottom of the 54 cm sight tube.
+                double along=delta.dot(ray);
+                delta=delta.add(0,Math.max(0,Math.min(.54,ray.y*along-delta.y)),0);
+            }
             double distance = delta.dot(ray);
             if (distance <= 0 || delta.lengthSqr() > point.range * point.range) continue;
             // The mast's lower bearing interaction lies inside its housing.
@@ -152,7 +158,7 @@ final class FieldBook {
             value = "textDigit".equals(actuator.get("mode", "")) ? digits(point.channel) : initial(actuator);
         }
         if (value == null || !Double.isFinite(value)) return null;
-        if (actuator != null && actuator.enabled("clamp", false)) {
+        if (actuator != null && !point.channel.startsWith("gen36_") && actuator.enabled("clamp", false)) {
             value = Math.max(actuator.number("valueMin", -Float.MAX_VALUE),
                              Math.min(actuator.number("valueMax", Float.MAX_VALUE), value));
         }
@@ -386,6 +392,7 @@ final class FieldBook {
             case "obs_039" -> "Атмосферное давление";
             case "obs_046" -> "Относительная влажность";
             case "obs_079" -> "Температура · пульт";
+            case "gen36_075" -> "Расходный бак";
             case "gen36_010" -> "ДГ-1 · давление масла";
             case "gen36_011" -> "ДГ-1 · обороты";
             case "gen36_012" -> "ДГ-1 · температура";
@@ -394,15 +401,15 @@ final class FieldBook {
             case "gen36_018" -> "ДГ-2 · температура";
             case "gen36_022" -> "Коллектор · манометр 1";
             case "gen36_024" -> "Коллектор · манометр 2";
-            case "gen36_025" -> "ГРЩ 1 · напряжение";
-            case "gen36_027" -> "ГРЩ 1 · частота";
-            case "gen36_029" -> "ГРЩ 1 · ток";
-            case "gen36_037" -> "ГРЩ 2 · напряжение";
-            case "gen36_039" -> "ГРЩ 2 · частота";
-            case "gen36_041" -> "ГРЩ 2 · ток";
-            case "gen36_049" -> "ГРЩ 3 · напряжение";
-            case "gen36_051" -> "ГРЩ 3 · частота";
-            case "gen36_053" -> "ГРЩ 3 · ток";
+            case "gen36_025" -> "ДГ-1 · напряжение";
+            case "gen36_027" -> "ДГ-1 · частота";
+            case "gen36_029" -> "ДГ-1 · ток";
+            case "gen36_037" -> "Сеть · напряжение";
+            case "gen36_039" -> "Сеть · частота";
+            case "gen36_041" -> "Сеть · ток";
+            case "gen36_049" -> "ДГ-2 · напряжение";
+            case "gen36_051" -> "ДГ-2 · частота";
+            case "gen36_053" -> "ДГ-2 · ток";
             default -> point.marker.name();
         };
     }
