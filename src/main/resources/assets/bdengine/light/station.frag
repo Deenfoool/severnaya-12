@@ -1,0 +1,209 @@
+#version 330 core
+in vec3 world,normal;
+in vec2 uv;
+flat in float emission;
+out vec4 color;
+uniform sampler2D albedo,skins,rawDepth,bounce;
+uniform mat4 invProject[60];
+const vec2 disk[12]=vec2[12](vec2(.13,.16),vec2(-.37,.13),vec2(.23,-.42),vec2(-.13,.53),
+    vec2(-.46,-.39),vec2(.64,.13),vec2(-.67,.43),vec2(.46,.61),
+    vec2(.05,-.86),vec2(.79,-.49),vec2(-.92,-.19),vec2(-.28,.94));
+vec4 indirect(vec3 p){
+    vec3 c=(p+vec3(1,.5,1))*4.;
+    if(any(lessThan(c,vec3(.5)))||any(greaterThan(c,vec3(127.5,14.5,87.5))))return vec4(0,0,0,1);
+    float y=c.y-.5;
+    vec2 uv=vec2(c.x,c.z+88.*floor(y))/vec2(128.,1408.);
+    return mix(texture(bounce,uv),texture(bounce,uv+vec2(0,1./16.)),fract(y));
+}
+uniform vec4 axis[60],hue[60];
+uniform float power[60],bulb[60];
+uniform sampler2DShadow shadows;
+uniform mat4 project[60];
+uniform vec4 source[60];
+uniform int kind[60],count;
+uniform vec3 eye,beam,lens;
+uniform int carry;
+uniform float flash;
+uniform mat4 torchVP,torchInverse;
+uniform float cloud;
+uniform float exposure,opacity;
+uniform mat4 cabin;
+uniform bool arrival;
+uniform int lettering,mode;
+uniform bool sheet;
+uniform sampler2D inkPage;
+in vec4 tint;
+uniform vec2 grid;
+
+float torchShadow(vec3 n,float cosine){
+    vec4 clip=torchVP*vec4(world+n*.0015,1.);
+    if(clip.w<=0.)return 0.;
+    vec3 q=clip.xyz/clip.w*.5+.5;
+    float edge=max(abs(q.x-.5),abs(q.y-.5));
+    if(edge>.496||q.z<0.||q.z>=1.)return 0.;
+    vec2 uv=(vec2(count%8,count/8)+q.xy)/grid;
+    vec2 texel=1./vec2(textureSize(shadows,0));
+    vec4 plane=vec4(n,-dot(n,world))*torchInverse;
+    vec2 slope=abs(plane.z)>1e-6?clamp(-plane.xy/plane.z,vec2(-.35),vec2(.35)):vec2(0.);
+    float bias=.00000045+(.000009+.000018*(1.-cosine))/max(.12,clip.w);
+    float lit=0.;
+    for(int k=0;k<12;k++){
+        vec2 o=disk[k]*1.35;
+        lit+=texture(shadows,vec3(uv+texel*o,q.z-bias+dot(slope,o/1024.)));
+    }
+    return lit/12.;
+}
+float visibility(int i,vec3 n,float cosine){
+    if(hue[i].w<.5)return 1.;
+    bool parallel=kind[i]==2;
+    vec4 h=project[i]*vec4(world+n*(parallel?.006:.009),1.);
+    if(h.w<=0.)return 0.;
+    vec3 q=h.xyz/h.w*.5+.5;
+    float edge=max(abs(q.x-.5),abs(q.y-.5));
+    if(edge>.495||q.z<0.||q.z>1.)return 0.;
+    vec2 tile=vec2(i%8,i/8);
+    vec2 pos=(tile+q.xy)/grid;
+    vec2 pixel=1./vec2(textureSize(shadows,0));
+    float bias=parallel?.00035:(.00010+.00022*(1.-cosine))/max(.3,h.w);
+    float depth=q.z-bias;
+    // Receiver-plane depth correction keeps sloped surfaces from shadowing themselves.
+    vec4 plane=vec4(n,-dot(n,world))*invProject[i];
+    vec2 slope=abs(plane.z)>.00001?clamp(-plane.xy/plane.z,vec2(-.7),vec2(.7)):vec2(0);
+    float limit=min(7.,(.5-edge)*1024.-1.);
+    float search=min(limit,parallel?4.:6.);
+    float gap=0.,blockers=0.;
+    for(int j=0;j<6;j++){
+        vec2 o=disk[2*j]*search;
+        float z=texture(rawDepth,pos+o*pixel).r;
+        float dz=depth+dot(slope,o/1024.)-z;
+        if(dz>bias){gap+=dz;blockers++;}
+    }
+    float radius=.84;
+    if(blockers>0.){
+        // Perspective depth is affine in 1/z. Sun depth is linear.
+        radius+=gap/blockers*(parallel?54.:(kind[i]==1?495.:295.));
+    }
+    radius=min(radius,limit);
+    float visible=0.;
+    for(int j=0;j<12;j++){
+        vec2 o=disk[j]*radius;
+        visible+=texture(shadows,vec3(pos+pixel*o,depth+dot(slope,o/1024.)));
+    }
+    return visible*(1.-smoothstep(.295,.495,edge))/12.;
+}
+void main(){
+    if(carry>=2){
+        if(mod(gl_FragCoord.x+gl_FragCoord.y,4.)<1.6)discard;
+        color=vec4((carry==2?vec3(.18,.95,.72):vec3(1.,.26,.14))*(.55+.45*abs(normalize(normal).y)),1.);
+        return;
+    }
+    if(lettering==0&&emission<60.){color=vec4(mix(vec3(.18,.21,.23),vec3(1.,.959,.826),bulb[int(emission)]),1.);return;}
+    vec3 n=normalize(normal),v=normalize(eye-world);
+    bool tube=lettering==0 && emission>=60. && emission<120.;
+    vec3 paint=(emission==254. || tube)?texture(skins,uv).rgb:texture(albedo,uv).rgb;
+    if(sheet)paint=mix(vec3(.91,.855,.73),vec3(.097,.075,.05),texture(inkPage,uv).r);
+    float alpha=1.;
+    if(lettering==1){
+        vec4 ink=mode==0?vec4(1):texture(albedo,uv);
+        if(mode==2)ink=vec4(1,1,1,ink.r);
+        alpha=ink.a*tint.a*opacity;
+        paint=ink.rgb*tint.rgb;
+        n=normalize(cross(dFdx(world),dFdy(world)));
+        if(dot(n,v)<0.)n=-n;
+        if(alpha<.004)discard;
+    }
+    if(carry==1){
+        const vec3 palette[10]=vec3[10](vec3(.20,.29,.30),vec3(.10,.14,.16),vec3(.93,.52,.145),
+            vec3(.24,.205,.168),vec3(.35,.293,.224),vec3(.69,.49,.25),vec3(.112,.13,.149),
+            vec3(.275,.314,.33),vec3(.43,.48,.48),vec3(.87,.41,.09));
+        if(emission>=130.&&emission<140.){
+            vec3 grain=paint;
+            paint=palette[int(emission)-130]*(.77+.53*grain.r);
+        }
+        vec3 up=vec3(0,1,0);
+        float diffuse=.52+.44*max(0.,dot(n,normalize(up+v*.5)));
+        float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
+        vec3 lit=paint*diffuse+vec3(.105,.14,.18)*rim;
+        if(emission==139.&&flash>0.)lit=vec3(.48,1.,.63);
+        if(tube&&flash>0.)lit=vec3(1.,.83,.56);
+        color=vec4(lit,1.);
+        return;
+    }
+    vec3 base=pow(paint,vec3(2.2));
+    if(tube){
+        int i=int(emission)-60;
+        float on=power[i]*smoothstep(0.,.5,source[i].w);
+        if(on>0.){
+            float rim=abs(dot(n,v));
+            vec3 glow=hue[i].rgb*(1.04+.15*rim)*(.87+.16*paint);
+            color=vec4(mix(paint*.24,glow,sqrt(on)),1.);
+            return;
+        }
+    }
+    vec4 field=indirect(world+n*.32);
+    float contact=smoothstep(.04,.9,field.a);
+    float outside=smoothstep(0.,1.,max(abs(world.x-14.25)-14.25,abs(world.z-9.75)-9.75));
+    vec3 night=mix(vec3(.0007,.001,.002),vec3(.004,.008,.018),outside)*(1.-.56*cloud);
+    vec3 ambient=(night*(.78+.3*n.y)+field.rgb*.48)*mix(.68,1.,contact);
+    vec3 light=ambient,spec=vec3(0);
+    if(arrival){
+        vec3 p=(cabin*vec4(world,1.)).xyz;
+        vec3 delta=vec3(0.,2.29,0.)-p;
+        vec3 localN=mat3(cabin)*n;
+        vec3 edge=smoothstep(vec3(1.95,.85,.82),vec3(2.28,1.12,1.04),abs(p-vec3(0.,1.5,0.)));
+        float interior=1.-max(edge.x,max(edge.y,edge.z));
+        light+=vec3(.69,.41,.19)*interior*(.15+max(0.,dot(localN,normalize(delta))))/(.8+dot(delta,delta));
+        light+=vec3(.044,.067,.105)*(1.-interior)*(.62+.38*n.y);
+        vec3 rear=vec3(p.x-2.27,p.y-1.,abs(p.z)-.83);
+        light+=vec3(.52,.018,.004)*smoothstep(2.,2.35,p.x)/(1.+7.*dot(rear,rear));
+    }
+    for(int i=0;i<count;i++){
+        vec3 delta=source[i].xyz-world;
+        float d2=dot(delta,delta);
+        int k=kind[i];
+        float radius=axis[i].w; if(d2>radius*radius||power[i]==0.)continue;
+        float dist=sqrt(d2);
+        vec3 l=delta/max(.001,dist);
+        float falloff=(1.-smoothstep(.555*radius,radius,dist))/(.65+d2);
+        vec3 tint=hue[i].rgb*power[i]*.80;
+        if(k==0){
+            falloff*=smoothstep(.18,.54,dot(-l,axis[i].xyz));
+        }else if(k==1){
+            falloff*=smoothstep(.22,.62,dot(-l,axis[i].xyz));
+        }else{
+            l=-axis[i].xyz;
+            falloff=1.-smoothstep(.67*radius,radius,dist);
+        }
+        float nl=max(0.,dot(n,l));
+        if(nl*falloff<.00015)continue;
+        float vis=visibility(i,n,nl);
+        vec3 radiance=tint*source[i].w*falloff*vis;
+        light+=radiance*nl;
+        // Rough dielectric GGX, correlated Smith visibility and grazing-angle Fresnel.
+        float nv=max(.025,dot(n,v));
+        vec3 h=normalize(l+v);
+        float nh=max(0.,dot(n,h));
+        float rough=n.y>.9?.47:(n.y<-.9?.91:.73);
+        float a2=rough*rough*rough*rough;
+        float d=nh*nh*(a2-1.)+1.;
+        float D=a2/(3.14159*d*d);
+        float G=.5/max(.001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+        float F=.034+.966*pow(1.-clamp(dot(h,v),0.,1.),5.);
+        spec+=radiance*nl*D*G*F;
+    }
+    float dist=length(eye-world);
+    if(flash>0.){
+        vec3 delta=world-lens;
+        float angle=dot(beam,normalize(delta));
+        float spot=smoothstep(.875,.968,angle)+.6*smoothstep(.974,.998,angle);
+        vec3 power=flash>1.5?vec3(6.,4.,1.95):vec3(16.,15.2,12.8)*spot;
+        float nl=max(0.,dot(n,-normalize(delta)));
+        if(nl>0. && (spot>0.||flash>1.5))
+            light+=power*nl*torchShadow(n,nl)/(1.+dot(delta,delta));
+    }
+    vec3 hdr=(base*light+spec)*exposure;
+    vec3 mapped=hdr*(1.+hdr*.14)/(1.+hdr);
+    vec3 result=pow(max(mapped,vec3(0.)),vec3(1./2.2));
+    color=vec4(mix(result,vec3(.046,.070,.116),outside*smoothstep(14.,85.-42.*cloud,dist)),alpha);
+}
+

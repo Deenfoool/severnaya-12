@@ -1,0 +1,18 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="All Rights Reserved"
+[[mods]]
+modId="bdengine"
+version="2.8.1"
+displayName="BD Engine"
+description="Local single-player menu and lighting controls"
+[[dependencies.bdengine]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+ordering="NONE"
+side="CLIENT"
+
+
+
+

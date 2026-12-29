@@ -1,0 +1,18 @@
+{
+  "switch_on": {
+    "sounds": [
+      {
+        "name": "bdengine:switch_on",
+        "preload": true
+      }
+    ]
+  },
+  "switch_off": {
+    "sounds": [
+      {
+        "name": "bdengine:switch_off",
+        "preload": true
+      }
+    ]
+  }
+}

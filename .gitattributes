@@ -1,0 +1,15 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.jar binary
+*.dll binary
+*.bdengine binary
+*.png binary
+*.ico binary
+*.ogg binary
+run/intro/*.json -text
+run/polus90/app/index.html -text
+embedded/index.html -text
+
+reference/** -text
+*.zip binary
