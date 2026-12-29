@@ -12,6 +12,9 @@ final class Weather {
     private double accumulation, water, minimum=-31, rotor;
     private long day;
     float cloud, snow, driftX, driftZ, fall;
+    float visibility=85,aurora,windX,windZ,skyTime,blowing;
+    double pressure=1007,temperature=-25;
+    String condition="Штиль";
     private final Map<String,Double> values=new HashMap<>();
     private final List<Drive> drives=new ArrayList<>();
 
@@ -44,11 +47,20 @@ final class Weather {
         double gust=3.3*noise(t/5,2)+1.4*noise(t/1.7,3)+.33*sin(t*4.1);
         double speed=clamp(13+9*front+4*noise(t/31,4)+gust,.1,39);
         double direction=(492+110*noise(t/215,5)+36*noise(t/38,6)+11*noise(t/4,7)+2*sin(t*1.1))%360;
-        double pressure=1007-14*front+2.6*noise(t/44,8);
+        pressure=1007-14*front+2.6*noise(t/44,8);
         double rh=clamp(74+23*front+6*noise(t/23,9),32,100);
         double air=-25+5*front+3*noise(t/90,10)+.35*noise(t/7,11);
         cloud=(float)clamp((rh-52)/43,0,1);
         snow=(float)clamp((rh-77)/18,0,1);
+        temperature=air;
+        skyTime=(float)(t%86400);
+        windX=(float)(-sin(toRadians(direction))*speed*.36);
+        windZ=(float)(cos(toRadians(direction))*speed*.36);
+        blowing=(float)clamp((speed-11)/11,0,1);
+        visibility=(float)clamp(96-cloud*22-snow*33-blowing*27,14,96);
+        aurora=(float)(clamp((noise(t/190,17)+.25)*1.6,0,1)*clamp((.55-cloud)*3,0,1));
+        condition=blowing>.65&&snow>.55?"Пурга":blowing>.22?"Метель":snow>.05?"Снегопад":
+            speed<2?"Штиль":cloud>.55?"Пасмурно":"Ясно";
         if(day!=0&&day!=today){minimum=air;water=0;}
         day=today;minimum=min(minimum,air);
         water+=snow*dt/900;accumulation+=snow*dt/900;

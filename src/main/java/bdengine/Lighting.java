@@ -199,6 +199,7 @@ final class Lighting implements AutoCloseable {
     float power(int i,double time){
         Light l=lights.get(i);
         if(scene.relocated.containsKey(i))return scene.portableOn.get(i)?1:0;
+        if(l.kind==0&&!scene.machinery.diesel.power())return 0;
         if(scene.off.contains(l.group))return 0;
         Double elapsed=scene.starting.get(l.group);
         if(l.kind==0&&elapsed!=null){
@@ -253,6 +254,8 @@ final class Lighting implements AutoCloseable {
             glDisable(GL_DEPTH_TEST);
             var weather=scene.weather;
             glUseProgram(night);
+            glUniform1f(glGetUniformLocation(night,"skyTime"),weather.skyTime);
+            glUniform1f(glGetUniformLocation(night,"aurora"),weather.aurora);
             glUniform1f(glGetUniformLocation(night,"menuTime"),scene.menuTime);
             glUniform1f(glGetUniformLocation(night,"cloud"),weather.cloud);
             matrix(night,"rays",new Matrix4f(proj).mul(new Matrix4f(view).setTranslation(0,0,0)).invert());
@@ -272,6 +275,7 @@ final class Lighting implements AutoCloseable {
             var eye=new Matrix4f(view).invert().getTranslation(new Vector3f());
             glUniform3f(glGetUniformLocation(main,"eye"),eye.x,eye.y,eye.z);
             glUniform1f(glGetUniformLocation(main,"cloud"),weather.cloud);
+            glUniform1f(glGetUniformLocation(main,"fogRange"),weather.visibility);
             glUniform1f(glGetUniformLocation(main,"exposure"),(float)(.38+brightness*.88));
             glUniform1f(glGetUniformLocation(main,"flash"),beam==null?0:beam.spot()?1:2);
             if(beam!=null){
@@ -282,23 +286,32 @@ final class Lighting implements AutoCloseable {
                 matrix(main,"torchInverse",new Matrix4f(beam.projection()).invert());
             }
             for(int i=0;i<models.length;i++){
+                if(groups.get(i) instanceof Machinery.Drive d&&d.glass)continue;
                 matrix(main,"model",models[i]);
                 if(groups.get(i).mesh==null)continue;
+                boolean lamp=groups.get(i) instanceof Machinery.Drive led&&led.indicator&&led.value>.5;
+                if(lamp)glUniform1i(glGetUniformLocation(main,"panelLight"),1);
                 groups.get(i).mesh.bind();groups.get(i).mesh.draw();
+                if(lamp)glUniform1i(glGetUniformLocation(main,"panelLight"),0);
             }
-            if(weather.snow>.001f){
+            float amount=Math.min(1,weather.snow+.34f*weather.blowing);
+            if(amount>.001f){
+                RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.depthMask(false);
                 glUseProgram(flakes);
-                if(scene.menuTime>=0){
+                glUniform2f(glGetUniformLocation(flakes,"wind"),weather.windX,weather.windZ);
+                glUniform1f(glGetUniformLocation(flakes,"clockTime"),weather.skyTime);
+                if(scene.intro!=null){
                     glUniform1i(glGetUniformLocation(flakes,"menu"),1);
                     matrix(flakes,"cabin",scene.intro.cabin);
                 }
                 matrix(flakes,"vp",new Matrix4f(proj).mul(view));
                 glUniform3f(glGetUniformLocation(flakes,"eye"),eye.x,eye.y,eye.z);
                 glUniform3f(glGetUniformLocation(flakes,"offset"),weather.driftX,-weather.fall,weather.driftZ);
-                glUniform1f(glGetUniformLocation(flakes,"amount"),weather.snow);
+                glUniform1f(glGetUniformLocation(flakes,"amount"),amount);
                 glBindVertexArray(bounce.vao);
-                glDrawArrays(GL_TRIANGLES,0,3*(int)(10000*weather.snow));
+                glDrawArrays(GL_TRIANGLES,0,3*(int)(10000*amount));
                 glBindVertexArray(vao);
+                RenderSystem.depthMask(true);RenderSystem.disableBlend();
             }
             if(scene.debug){
                 glUseProgram(wire);
@@ -312,9 +325,18 @@ final class Lighting implements AutoCloseable {
                 glDepthFunc(depthFunc);
             }
             scene.labels.draw(main);
+            glUseProgram(main);
+            RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.depthMask(false);
+            glUniform1i(glGetUniformLocation(main,"instrumentGlass"),1);
+            for(var d:scene.machinery.drives)if(d.glass&&d.mesh!=null){
+                matrix(main,"model",d.motion);
+                d.mesh.bind();d.mesh.draw();
+            }
+            glUniform1i(glGetUniformLocation(main,"instrumentGlass"),0);
+            RenderSystem.depthMask(true);RenderSystem.disableBlend();
             scene.water.draw(scene,view,proj);
             scene.paper.draw(main,view,proj);
-            scene.pc.draw(view,proj);
+            if(scene.machinery.diesel.power())scene.pc.draw(view,proj);
             glUseProgram(main);
             if(!scene.resting&&!scene.paper.drawing()&&!scene.pc.active()){
                 if(scene.tablet.drawing())scene.tablet.draw(main,view,proj);

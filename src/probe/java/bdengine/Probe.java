@@ -72,11 +72,17 @@ public class Probe {
             }
             clip.frame=1388;clip.play(game,e.getGuiGraphics());e.getGuiGraphics().flush();
             var scene=game.scene=game.loading.join();game.active=true;game.spawn();
+            PlantTest.main(new String[0]);
+            if(!scene.library.containsKey(Radio.ID))throw new IOException("Missing VHF on observation desk");
+            if(scene.machinery.drives.stream().filter(d->d.glass).count()!=2)throw new IOException("Recorder panes");
+            if(scene.machinery.drives.stream().filter(Machinery.Drive::interactive).count()!=25)
+                throw new IOException("Generator controls");
+            if(scene.groups.stream().noneMatch(g->g instanceof Machinery.Pump))throw new IOException("Fuel transfer");
             var weather=scene.weather;
             var config=new java.util.Properties();
             config.setProperty("weather","0 0 -31 1 0 0 0 0 0");weather.restore(config);
             weather.update(scene.field,0,0,1);
-            scene.prepare();scene.off.clear();
+            scene.machinery.update(0,0,weather);scene.prepare();scene.off.clear();
             scene.time(36630);
             eye=3.057f;shot(scene,"radio-clock",20.64,2.25,0,0);
             eye=3.428f;shot(scene,"shift-clock",9.665,8.15,Math.PI,0);
@@ -96,6 +102,7 @@ public class Probe {
             double first=scene.field.reading("obs_039").value();
             for(int i=1;i<=3600;i++){
                 game.seconds=i/30.;weather.update(scene.field,game.seconds,1./30,1);
+                scene.machinery.update(game.seconds,1./30,weather);
                 if(i==3000){
                     System.out.println("SNOW "+weather.snow+" pos "+game.x+" "+game.z+" yaw "+game.yaw);
                     shot(scene,"storm",game.x,game.z,game.yaw,0);

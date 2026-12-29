@@ -27,6 +27,8 @@ final class Scene implements AutoCloseable {
     final Carry hand=new Carry(this);
     final Labels labels=new Labels();
     final Weather weather=new Weather();
+    final Machinery machinery=new Machinery();
+    final Radio radio=new Radio();
     final FieldBook field=new FieldBook();
     final TabletRig tablet=new TabletRig(this);
     final Polus pc=new Polus();
@@ -267,10 +269,18 @@ final class Scene implements AutoCloseable {
         }
         if(flag(n,"isCollection")){
             String switchId=null;
+            if(intro==null){
+                switch(string(n,"name","")){
+                    case "07 • Трубопроводы • расходный бак" -> groups.add(Machinery.pump(m));
+                    case "09 • Связь и печать" -> Radio.install(this,m);
+                    case "04 • Самописцы • давление и температура" -> Machinery.recorders(building,m);
+                }
+            }
             if(type.equals("actuator")){
                 var drive=new Marker(string(n,"name",type),type,transform(m,0,0,0),props,m,group);
                 field.register(drive);
                 var moving=weather.bind(drive);
+                if(intro==null&&moving==null)moving=machinery.bind(drive);
                 double period=switch(drive.get("signal",drive.name())){
                     case "hour","Часовая стрелка","Часовая" -> 43200;
                     case "minute","Минутная стрелка","Минутная" -> 3600;
@@ -473,6 +483,7 @@ final class Scene implements AutoCloseable {
         }
         distance=hit==null?Double.NaN:Math.sqrt(best);
         if(distance>reach){aimed=null;surface=null;return null;}
+        if(hit instanceof Machinery.Drive d&&d.interactive())return d;
         return hit==building||hit!=null&&(hit.rocker!=null||hit.motion!=null)?null:hit;
     }
     // Corner indices use X,Y,Z bits. Faces follow the BDE head skin regions.

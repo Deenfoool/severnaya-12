@@ -20,12 +20,14 @@ final class Carry {
             bounds=bounds==null?p.box():bounds.minmax(p.box());
         }
         double size(){return Math.max(bounds.getXsize(),Math.max(bounds.getYsize(),bounds.getZsize()));}
+        boolean radio(){return Radio.ID.equals(item.id());}
         boolean flashlight(){return item.name().equals("Ручной фонарь");}
         boolean binocular(){return item.name().equals("Бинокль");}
         boolean ruler(){return item.name().equals("Линейка");}
         boolean clock(){return item.name().equals("Часы")||item.name().equals("Будильник");}
         boolean hammer(){return item.name().startsWith("Молоток");}
         String action(){
+            if(radio())return "Вкл/выкл";
             if(light())return "Свет";
             if(binocular())return "Приблизить";
             if(clock())return "Время";
@@ -153,7 +155,10 @@ final class Carry {
         var hand=camera.mul(pose());
         Lighting.matrix(shader,"vp",new Matrix4f().perspective(1.22f,proj.m11()/proj.m00(),.01f,12).mul(view));
         render(shader,arm,hand);
-        if(!held.flashlight()){
+        if(held.radio()){
+            var grip=new Matrix4f(hand).translate(-.034f,.064f,-.015f).rotateY(2.84f).rotateX(-.11f).scale(.82f);
+            render(shader,object,held.center(grip));
+        }else if(!held.flashlight()){
             float scale=(float)(Math.min(1.5,.205/Math.max(.001,held.size()))*(1+.26*zoom));
             var m=new Matrix4f(hand).translate(-.037f,(float)(.052+held.bounds.getYsize()*scale*.5+.004*zoom),-.012f)
                 .rotateY((float)spin).scale(scale);

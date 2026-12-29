@@ -91,7 +91,14 @@ float visibility(int i,vec3 n,float cosine){
     }
     return visible*(1.-smoothstep(.295,.495,edge))/12.;
 }
+uniform bool instrumentGlass,panelLight;
+uniform float fogRange;
 void main(){
+    if(instrumentGlass){
+        float edge=1.-abs(dot(normalize(normal),normalize(eye-world)));
+        color=vec4(.45,.62,.71,.038+.21*pow(clamp(edge,0.,1.),3.));
+        return;
+    }
     if(carry>=2){
         if(mod(gl_FragCoord.x+gl_FragCoord.y,4.)<1.6)discard;
         color=vec4((carry==2?vec3(.18,.95,.72):vec3(1.,.26,.14))*(.55+.45*abs(normalize(normal).y)),1.);
@@ -101,13 +108,14 @@ void main(){
     vec3 n=normalize(normal),v=normalize(eye-world);
     bool tube=lettering==0 && emission>=60. && emission<120.;
     vec3 paint=(emission==254. || tube)?texture(skins,uv).rgb:texture(albedo,uv).rgb;
+    if(panelLight){color=vec4(paint*.95+.06,1.);return;}
     if(sheet)paint=mix(vec3(.91,.855,.73),vec3(.097,.075,.05),texture(inkPage,uv).r);
     float alpha=1.;
     if(lettering==1){
         vec4 ink=mode==0?vec4(1):texture(albedo,uv);
         if(mode==2)ink=vec4(1,1,1,ink.r);
         alpha=ink.a*tint.a*opacity;
-        paint=ink.rgb*tint.rgb;
+        paint=min(ink.rgb*tint.rgb,vec3(.69));
         n=normalize(cross(dFdx(world),dFdy(world)));
         if(dot(n,v)<0.)n=-n;
         if(alpha<.004)discard;
@@ -201,9 +209,14 @@ void main(){
         if(nl>0. && (spot>0.||flash>1.5))
             light+=power*nl*torchShadow(n,nl)/(1.+dot(delta,delta));
     }
+    if(lettering==1){
+        // Matt ink and enamel scatter diffuse light without a specular hotspot.
+        spec=vec3(0.);
+        light=min(light,vec3(1.15));
+    }
     vec3 hdr=(base*light+spec)*exposure;
     vec3 mapped=hdr*(1.+hdr*.14)/(1.+hdr);
     vec3 result=pow(max(mapped,vec3(0.)),vec3(1./2.2));
-    color=vec4(mix(result,vec3(.046,.070,.116),outside*smoothstep(14.,85.-42.*cloud,dist)),alpha);
+    color=vec4(mix(result,vec3(.046,.070,.116),outside*smoothstep(fogRange*.16,fogRange,dist)),alpha);
 }
 

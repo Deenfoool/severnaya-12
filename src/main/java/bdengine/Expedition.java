@@ -107,7 +107,12 @@ final class Expedition extends Screen {
         else if(active&&!paused){
             var hand=scene.hand;
             if(hand.placing){hand.turn=Math.floorMod(hand.turn+(int)Math.signum(delta),4);hand.preview=null;}
-            else if(hand.inspect)hand.spin+=delta*.27;
+            else if(hand.held!=null&&hand.held.radio()){
+                if(scene.radio.on){
+                    scene.radio.channel=Math.floorMod(scene.radio.channel+(int)Math.signum(delta),16);
+                    notice(scene.radio.status());
+                }
+            }else if(hand.inspect)hand.spin+=delta*.27;
         }
         return true;
     }
@@ -130,6 +135,9 @@ final class Expedition extends Screen {
             placed.put(id,spot);inventory.remove(id);select(selected);hand.equip("");
             target=null;control=null;scene.aimed=null;
             notice("Предмет установлен");save();
+        }else if(hand.held.radio()){
+            scene.radio.on=!scene.radio.on;
+            notice(scene.radio.status());save();
         }else if(hand.held.light()){
             scene.torch=!scene.torch;save();
         }else if(hand.held.hammer()){
@@ -187,7 +195,7 @@ final class Expedition extends Screen {
         try{
             Files.createDirectories(folder());
             Properties p=new Properties();
-            p.setProperty("slot",Integer.toString(selected));scene.weather.save(p);scene.field.save(p);p.setProperty("clockStart",startDate.toString());p.setProperty("elapsed",Double.toString(seconds));
+            p.setProperty("slot",Integer.toString(selected));scene.machinery.diesel.save(p);scene.radio.save(p);scene.weather.save(p);scene.field.save(p);p.setProperty("clockStart",startDate.toString());p.setProperty("elapsed",Double.toString(seconds));
             p.setProperty("tablet",Boolean.toString(scene.tablet.visible()));
             p.setProperty("mode",mode.name());p.setProperty("camera",flight?homeX+" "+homeZ+" "+homeYaw+" "+homePitch:x+" "+z+" "+yaw+" "+pitch);
             for(String id:scene.off)p.setProperty("off."+id,"true");
@@ -219,7 +227,7 @@ final class Expedition extends Screen {
         applyLayout(scene,id,light);
         startDate=java.time.LocalDate.parse(p.getProperty("clockStart",startDate.toString()));
         seconds=Double.parseDouble(p.getProperty("elapsed","0"));
-        scene.weather.restore(p);scene.field.load(p);
+        scene.machinery.diesel.load(p);scene.radio.load(p);scene.weather.restore(p);scene.field.load(p);
         if(inventory.containsKey(scene.boardId)&&Boolean.parseBoolean(p.getProperty("tablet","false")))board(true);
         mode=Difficulty.valueOf(p.getProperty("mode"));
         String[] c=p.getProperty("camera").split(" ");
@@ -292,7 +300,14 @@ final class Expedition extends Screen {
             Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(sound,1f,.77f));
             notice(control.name()+(scene.off.contains(id)?" — свет выключен":" — свет включён"));
         }else if(target!=null){
-            if(target.fixture!=null)target.fixture.use(this);else target.open=!target.open;
+            if(target instanceof Machinery.Pump){
+                var diesel=scene.machinery.diesel;
+                diesel.use(75);
+                notice(diesel.transfer?"Перекачка начата":"Насос остановлен");save();
+            }else if(target instanceof Machinery.Drive d){
+                scene.machinery.diesel.use(d.number);
+                notice(d.name+"   "+scene.machinery.diesel.status());save();
+            }else if(target.fixture!=null)target.fixture.use(this);else target.open=!target.open;
         }
     }
     void toggleFlight(){
@@ -320,7 +335,9 @@ final class Expedition extends Screen {
             next.off.clear();next.off.addAll(scene.off);
             next.debug=scene.debug;
             Properties copy=new Properties();scene.field.save(copy);next.field.load(copy);
-            scene.weather.save(copy);next.weather.restore(copy);next.weather.update(next.field,seconds,0,day());
+            scene.machinery.diesel.save(copy);next.machinery.diesel.load(copy);
+            scene.radio.save(copy);next.radio.load(copy);
+            scene.weather.save(copy);next.weather.restore(copy);next.weather.update(next.field,seconds,0,day());next.machinery.update(seconds,0,next.weather);
             boolean shown=scene.tablet.visible();
             applyLayout(next,scene.hand.id(),scene.torch);next.prepare();
             Scene old=scene;scene=next;next=null;
@@ -480,7 +497,7 @@ final class Expedition extends Screen {
             if(document!=null&&!document.equals("board")&&!document.equals("desktop")&&key!=GLFW_KEY_P){
                 board(false);scene.paper.open(document,scene.readingPart);return true;
             }
-            if(scene.pc.near&&grounded&&!flight&&(key==GLFW_KEY_P||target==null||target.fixture==null)){scene.pc.enter(this);return true;}
+            if(scene.machinery.diesel.power()&&scene.pc.near&&grounded&&!flight&&(key==GLFW_KEY_P||target==null||target.fixture==null)){scene.pc.enter(this);return true;}
         }
         if(scene.tablet.visible()){
             if(key==GLFW_KEY_LEFT||key==GLFW_KEY_PAGE_UP){turnPage(-1);return true;}
@@ -548,6 +565,8 @@ final class Expedition extends Screen {
             paused=true;capture(false);return;
         }
         seconds+=dt;scene.time(gameTime().toLocalTime().toSecondOfDay()+seconds%1);scene.weather.update(scene.field,seconds,dt,day());
+        scene.machinery.update(seconds,dt,scene.weather);
+        if(!scene.machinery.diesel.power()&&scene.pc.active())scene.pc.leave(this);
         if(scene.pc.active()){
             scene.tablet.update(dt,0,0,0);advanceWorld(dt);scene.pc.tick(this,dt);
             if(System.nanoTime()-saved>10_000_000_000L)save();
@@ -583,7 +602,7 @@ final class Expedition extends Screen {
         scene.hand.project(x,feet,z,feet+body());
         document=scene.hand.placing||scene.hand.inspect?null:scene.document(eye,dir);
         scene.pc.proximity(eye,dir,scene);
-        if(scene.pc.center!=null&&eye.distanceToSqr(scene.pc.center)<36){scene.pc.boot(file);scene.pc.sync(this);}
+        if(scene.machinery.diesel.power()&&scene.pc.center!=null&&eye.distanceToSqr(scene.pc.center)<36){scene.pc.boot(file);scene.pc.sync(this);}
         if("board".equals(document)||"desktop".equals(document))document=null;
         scene.tablet.update(dt,yaw-oldYaw,pitch-oldPitch,grounded&&!flight?Math.hypot(x-oldX,z-oldZ):0);
         measurement=scene.tablet.visible()?scene.field.aim(eye,dir,scene.distance,scene::opened):null;
@@ -623,7 +642,7 @@ final class Expedition extends Screen {
             }catch(RuntimeException e){e.printStackTrace();endMovie();}
             if(scene==null&&loading.isDone())try{
                 scene=loading.join();if(mode==null){restore();}else spawn();
-                scene.weather.update(scene.field,seconds,0,day());scene.time(gameTime().toLocalTime().toSecondOfDay());scene.prepare();
+                scene.weather.update(scene.field,seconds,0,day());scene.machinery.update(seconds,0,scene.weather);scene.time(gameTime().toLocalTime().toSecondOfDay());scene.prepare();
             }catch(Exception e){fault="Ошибка загрузки станции или освещения";e.printStackTrace();return;}
             if(opening!=null)return;
             if(scene==null){waitScreen(g);return;}
@@ -638,7 +657,9 @@ final class Expedition extends Screen {
         float fov=(float)Math.toRadians(minecraft.options.fov().get());
         if(binocular)fov=(float)(2*Math.atan(Math.tan(fov*.5)/4));
         fov=scene.pc.camera(view,fov,(float)width/height);
-        Matrix4f proj=new Matrix4f().perspective(fov,(float)width/height,.025f,500);
+        boolean outside=x<0||x>28.5||z<0||z>19.5;
+        float far=outside?scene.weather.visibility+5:Math.max(45,scene.weather.visibility+5);
+        Matrix4f proj=new Matrix4f().perspective(fov,(float)width/height,.025f,far);
         scene.draw(view,proj,minecraft.options.gamma().get());
         if(scene.pc.active()){
             g.drawCenteredString(font,"Esc    Встать",width/2,height-15,0xffcee0ea);
@@ -684,7 +705,7 @@ final class Expedition extends Screen {
             int half=font.width(hint)/2+9;
             g.fill(width/2-half,height-61,width/2+half,height-40,0xd0101721);
             g.drawCenteredString(font,hint,width/2,height-54,Engine.GOLD);
-        }else if(scene.pc.near&&grounded&&!flight&&(target==null||target.fixture==null)){
+        }else if(scene.machinery.diesel.power()&&scene.pc.near&&grounded&&!flight&&(target==null||target.fixture==null)){
             g.drawCenteredString(font,"E    Сесть за Полюс-90",width/2,height-54,Engine.GOLD);
         }else if(scene.aimed!=null){
             String hint="E   /   Взять   ·   "+scene.aimed.name();
@@ -697,6 +718,13 @@ final class Expedition extends Screen {
             int half=font.width(hint)/2+9;
             g.fill(width/2-half,height-61,width/2+half,height-40,0xd0101721);
             g.drawCenteredString(font,hint,width/2,height-54,Engine.GOLD);
+        }else if(target instanceof Machinery.Pump){
+            var diesel=scene.machinery.diesel;
+            g.drawCenteredString(font,"E   "+(diesel.transfer?"Остановить насос":"Наполнить бак")+"   Резерв "+(int)diesel.reserve+" л",width/2,height-65,Engine.GOLD);
+            g.drawCenteredString(font,diesel.status(),width/2,height-53,0xffe6edf2);
+        }else if(target instanceof Machinery.Drive d){
+            g.drawCenteredString(font,"E   "+d.name,width/2,height-65,Engine.GOLD);
+            g.drawCenteredString(font,scene.machinery.diesel.status(),width/2,height-53,0xffe6edf2);
         }else if(target!=null&&target.fixture!=null){
             g.drawCenteredString(font,"E   /   "+target.fixture.hint(),width/2,height-54,Engine.GOLD);
         }else if(target!=null&&mode!=Difficulty.HARD){
@@ -714,6 +742,10 @@ final class Expedition extends Screen {
                         Double.isNaN(scene.distance)?"Вне диапазона":String.format(Locale.ROOT,"%.2f м",scene.distance);
                     g.drawCenteredString(font,reading,width/2,height/2-26,Engine.GOLD);
                 }
+            }
+            if(h.held.radio()){
+                action+="   Колесо   Канал";
+                g.drawCenteredString(font,scene.radio.status(),width/2,height-80,Engine.GOLD);
             }
             String line=action+"    R   Поставить    Q   Убрать";
             int w=Math.min(width-12,Math.max(font.width(line),font.width(h.held.item.name()))+14);

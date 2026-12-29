@@ -63,6 +63,15 @@ final class Intro implements AutoCloseable {
         var f=sample;
         for(int k=0;k<f.length;k++)f[k]=track[i][k]+u*(track[i+1][k]-track[i][k]);
         var van=vehicle(f);
+        if(road!=null){
+            var storm=road.weather;
+            storm.skyTime=(float)(frame/fps);
+            storm.cloud=.93f;storm.snow=.94f;storm.visibility=36;
+            storm.windX=5;storm.windZ=-2;
+            storm.driftX=storm.skyTime*storm.windX%32;
+            storm.driftZ=storm.skyTime*storm.windZ%32;
+            storm.fall=storm.skyTime*1.25f%32;
+        }
         var view=new Matrix4f().rotateZ((float)-Math.toRadians(f[13])).rotateX((float)-Math.toRadians(f[12]))
             .rotateY((float)Math.toRadians(f[11]+90)).translate(-f[8],-f[9],-f[10]).mul(cabin.set(van).invert());
         int w=game.width,h=game.height;

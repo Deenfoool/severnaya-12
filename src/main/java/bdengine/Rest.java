@@ -23,6 +23,7 @@ final class Rest {
             double step=Math.min(15,end-game.seconds);
             game.seconds+=step;
             game.scene.weather.update(game.scene.field,game.seconds,step,game.day());
+            game.scene.machinery.update(game.seconds,step,game.scene.weather);
         }
         game.scene.time(target.toLocalTime().toSecondOfDay());
         game.save();
