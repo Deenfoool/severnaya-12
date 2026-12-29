@@ -27,6 +27,7 @@ final class Scene implements AutoCloseable {
     final Carry hand=new Carry(this);
     final Labels labels=new Labels();
     final Weather weather=new Weather();
+    RecorderView strip;
     final Machinery machinery=new Machinery();
     final Radio radio=new Radio();
     final FieldBook field=new FieldBook();
@@ -273,7 +274,18 @@ final class Scene implements AutoCloseable {
                 switch(string(n,"name","")){
                     case "07 • Трубопроводы • расходный бак" -> groups.add(Machinery.pump(m));
                     case "09 • Связь и печать" -> Radio.install(this,m);
-                    case "04 • Самописцы • давление и температура" -> Machinery.recorders(building,m);
+                    case "04 • Самописцы • давление и температура" -> {
+                        for(int i=0;i<2;i++)machinery.bodies[i]=new RecorderBody(this,m,i);
+                        Machinery.box(building,m,"gray_concrete",0,2.378,-.111,2.628,.076,.058);
+                        for(var child:array(n,"children")){
+                            var q=child.getAsJsonObject();
+                            String id=string(props(q),"id","");
+                            if(id.equals("obs_062")||id.equals("obs_063")||id.equals("obs_064")||
+                               string(q,"name","").startsWith("Диаграмма •")||flag(q,"isMarker"))
+                                walk(q,m,group,door,depth+1,circuit,solid,lamp);
+                        }
+                        return;
+                    }
                 }
             }
             if(type.equals("actuator")){
@@ -490,14 +502,7 @@ final class Scene implements AutoCloseable {
         distance=hit==null?Double.NaN:Math.sqrt(best);
         if(distance>reach){aimed=null;surface=null;return null;}
         if(hit instanceof Machinery.Drive d&&d.interactive())return d;
-        if(hit==building&&aimed==null&&reading==null){
-            // The original fixed housing is baked into the station mesh.
-            Vec3 p=eye.add(dir.scale(distance));
-            for(var d:machinery.drives)if(d.glass){
-                var q=d.inverse.transformPosition(p.toVector3f());
-                if(Math.abs(q.x)<.54&&q.y>-.72&&q.y<.16&&q.z>-.08&&q.z<.56)return d;
-            }
-        }
+        if(hit instanceof RecorderBody.Control)return hit;
         return hit==building||hit!=null&&(hit.rocker!=null||hit.motion!=null)?null:hit;
     }
     // Corner indices use X,Y,Z bits. Faces follow the BDE head skin regions.
@@ -591,6 +596,7 @@ final class Scene implements AutoCloseable {
         lighting.draw(groups,view,proj,brightness);
     }
     public void close(){
+        if(strip!=null)strip.close();
         paper.close();water.close();hand.close();labels.close();tablet.close();pc.close();
         if(lighting!=null)lighting.close();
         for(Group g:groups){if(g.mesh!=null)g.mesh.close();if(g.outline!=null)g.outline.close();}

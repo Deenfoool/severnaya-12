@@ -101,10 +101,14 @@ final class Expedition extends Screen {
         bag=false;capture(true);save();
     }
     public boolean mouseScrolled(double x,double y,double delta){
-        if(recorder!=null){recorder.zoom((int)Math.signum(delta));return true;}
+        if(active&&!paused&&scene.strip!=null){
+            scene.strip.step(-(int)Math.signum(delta)*(key(GLFW_KEY_LEFT_CONTROL)>0?60:key(GLFW_KEY_LEFT_SHIFT)>0?10:1));return true;
+        }
         if(active&&scene.paper.active()){scene.paper.scroll(delta);return true;}
         if(active&&scene.pc.active()){scene.pc.wheel(delta);return true;}
         if(bag)select(selected-(int)Math.signum(delta));
+        else if(active&&!paused&&!rest.active()&&!scene.hand.placing&&target instanceof RecorderBody.Control c&&c.type==RecorderBody.Type.DIAL)
+            instrumentUse(-(int)Math.signum(delta),false);
         else if(active&&!paused&&scene.tablet.visible())turnPage(-(int)Math.signum(delta));
         else if(active&&!paused){
             var hand=scene.hand;
@@ -284,7 +288,56 @@ final class Expedition extends Screen {
     static net.minecraft.sounds.SoundEvent click(String name){
         return net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new net.minecraft.resources.ResourceLocation("bdengine",name));
     }
+    private int instrument(){
+        if(target instanceof RecorderBody.Control c)return c.index();
+        if(target instanceof Machinery.Drive d&&d.recorder())return d.channel();
+        return -1;
+    }
+    private void instrumentUse(int turn,boolean doorOnly){
+        int i=instrument();
+        if(i<0||reload!=null)return;
+        var body=scene.machinery.bodies[i];
+        var log=scene.weather.log;
+        if(!doorOnly&&target==body.dial){
+            log.turn(i,turn);
+            notice("Период   "+RecorderLog.PERIOD_LABEL[log.dial[i]]+"   •   Выберите диапазон");
+        }else if(!doorOnly&&(target==body.left||target==body.right)){
+            int button=target==body.left?0:1;
+            if(log.dial[i]<0){notice("Сначала поверните ручку периода");return;}
+            if(log.running(i)&&log.range[i]==button&&log.period[i]==log.dial[i]){
+                notice("Запись уже идёт");return;
+            }
+            if(!log.begin(i,button))return;
+            notice("Запись начата   •   "+RecorderLog.PERIOD_LABEL[log.period[i]]+"   •   "+log.low(i)+"…"+log.high(i)+" "+RecorderLog.UNIT[i]);
+        }else if(doorOnly||target==body.frame||target==body.door){
+            log.open[i]=!log.open[i];
+        }else{
+            if(!log.open[i]||body.door.value<.85){notice("Откройте стеклянную дверцу");return;}
+            if(!log.ready(i)){notice("Сначала задайте период и диапазон");return;}
+            board(false);scene.strip=new RecorderView(this,i);
+            return;
+        }
+        Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(CLICK_ON,1f,.42f));
+        save();
+    }
+    private void instrumentHint(GuiGraphics g){
+        int i=instrument();
+        var body=scene.machinery.bodies[i];var log=scene.weather.log;
+        String action;
+        if(target==body.dial)action="E / Колесо   Период";
+        else if(target==body.left||target==body.right){
+            int b=target==body.left?0:1;
+            action="E   "+(log.running(i)?"Новая запись":"Запись")+"   "+RecorderLog.MIN[i][b]+"…"+RecorderLog.MAX[i][b]+" "+RecorderLog.UNIT[i];
+        }else if(target==body.frame||target==body.door)
+            action=log.open[i]?"E   Закрыть дверцу":"E   Открыть дверцу";
+        else action=log.open[i]?"E   Достать диаграмму    R   Закрыть":"R   Открыть дверцу";
+        String status=log.dial[i]<0?"Установите период":RecorderLog.PERIOD_LABEL[log.dial[i]]+"   "+
+            (log.dial[i]!=log.period[i]||log.range[i]<0?"Выберите диапазон":log.running(i)?"Идёт запись":"Запись завершена");
+        g.drawCenteredString(font,RecorderLog.TITLE[i]+"   ·   "+status,width/2,height-65,0xffeee6d4);
+        g.drawCenteredString(font,action,width/2,height-53,Engine.GOLD);
+    }
     void use(){
+        if(instrument()>=0){instrumentUse(1,false);return;}
         if(scene.aimed!=null){
             var item=scene.aimed;
             if(inventory.size()>=6){notice("Все шесть ячеек заняты. Поставьте предмет клавишей R");return;}
@@ -307,10 +360,6 @@ final class Expedition extends Screen {
                 diesel.use(75);
                 notice(diesel.transfer?"Перекачка начата":"Насос остановлен");save();
             }else if(target instanceof Machinery.Drive d){
-                if(d.recorder()){
-                    if(reload==null){board(false);recorder=new RecorderView(this,d);}
-                    return;
-                }
                 scene.machinery.diesel.use(d.number);
                 notice(d.name+"   "+scene.machinery.diesel.status());save();
             }else if(target.fixture!=null)target.fixture.use(this);else target.open=!target.open;
@@ -384,7 +433,6 @@ final class Expedition extends Screen {
         }
     }
     public boolean keyReleased(int key,int scan,int mods){
-        if(key==GLFW_KEY_G)penHeld=false;
         if(key>=GLFW_KEY_1&&key<=GLFW_KEY_6)slotHeld=false;
         if(key==GLFW_KEY_B)bHeld=false;
         if(active&&scene.pc.active())scene.pc.key(key,false,mods);
@@ -396,8 +444,6 @@ final class Expedition extends Screen {
         if(key==GLFW_KEY_E)useHeld=false;
         return super.keyReleased(key,scan,mods);
     }
-    RecorderView recorder;
-    boolean penHeld;
     String document;
     FieldBook.Reading measurement;
     boolean bHeld,slotHeld;
@@ -454,9 +500,9 @@ final class Expedition extends Screen {
         return super.mouseReleased(a,b,button);
     }
     public boolean keyPressed(int key,int scan,int mods){
-        if(recorder!=null&&!paused){
-            if(key!=GLFW_KEY_E||!useHeld)recorder.key(this,key);
-            if(key==GLFW_KEY_E)useHeld=true;
+        if(active&&scene.strip!=null&&!paused){
+            if(key==GLFW_KEY_ESCAPE||key==GLFW_KEY_Q)scene.strip.back();
+            if(key==GLFW_KEY_LEFT||key==GLFW_KEY_RIGHT)scene.strip.step(key==GLFW_KEY_LEFT?-1:1);
             return true;
         }
         if(active&&scene.pc.active()){
@@ -503,25 +549,10 @@ final class Expedition extends Screen {
         }
         if(!active){if(key==GLFW_KEY_SPACE||key==GLFW_KEY_ENTER)skip=true;return true;}
         if(paused){if(key==GLFW_KEY_ENTER)menu();return true;}
-        if(!scene.hand.placing&&target instanceof Machinery.Drive d&&d.recorder()){
-            var log=scene.weather.log;
-            int ch=d.channel();
-            if(key==GLFW_KEY_E){
-                if(!useHeld&&reload==null){useHeld=true;board(false);recorder=new RecorderView(this,d);}
-                return true;
-            }
-            if(key==GLFW_KEY_R){
-                if(!actionHeld){actionHeld=true;log.open[ch]=!log.open[ch];save();}
-                return true;
-            }
-            if(key==GLFW_KEY_G){
-                if(!penHeld){
-                    penHeld=true;
-                    if(!log.open[ch])notice("Сначала откройте крышку");
-                    else{log.lifted[ch]=!log.lifted[ch];save();}
-                }
-                return true;
-            }
+        if(!scene.hand.placing&&instrument()>=0&&(key==GLFW_KEY_E||key==GLFW_KEY_R)){
+            if(key==GLFW_KEY_E&&!useHeld){useHeld=true;instrumentUse(1,false);}
+            if(key==GLFW_KEY_R&&!actionHeld){actionHeld=true;instrumentUse(1,true);}
+            return true;
         }
         if(key==GLFW_KEY_B){
             if(!bHeld){bHeld=true;board(!scene.tablet.visible());}
@@ -563,13 +594,20 @@ final class Expedition extends Screen {
         return true;
     }
     public boolean mouseClicked(double a,double b,int button){
-        if(recorder!=null){if(button==1)recorder=null;return true;}
+        if(active&&scene.strip!=null){
+            if(button==1)scene.strip.back();
+            if(button==0)scene.strip.click(this);
+            return true;
+        }
         if(!active||paused||rest.active())return true;
         if(scene.paper.active()){if(button==1)scene.paper.hide();else scene.paper.scroll(-1);return true;}
         if(scene.pc.active()){
             var w=minecraftWindow();glfwGetCursorPos(win(),mx,my);
             scene.pc.pointer(mx[0]/w.getScreenWidth(),my[0]/w.getScreenHeight());
             scene.pc.click(button,true);return true;
+        }
+        if(!bag&&!scene.hand.placing&&instrument()>=0&&button==0&&!scene.tablet.visible()&&scene.hand.held==null){
+            instrumentUse(1,false);return true;
         }
         if(!bag&&scene.tablet.visible()&&button==0){writeReading();return true;}
         if(bag){
@@ -597,7 +635,8 @@ final class Expedition extends Screen {
         if(!minecraft.isWindowActive()){
             rest.waitKey(false);
             if(scene.pc.active()){scene.pc.leave(this);scene.pc.progress=0;}
-            recorder=null;paused=true;capture(false);return;
+            if(scene.strip!=null){scene.strip.close();scene.strip=null;}
+            paused=true;capture(false);return;
         }
         seconds+=dt;scene.time(gameTime().toLocalTime().toSecondOfDay()+seconds%1);scene.weather.update(scene.field,seconds,dt,day());
         scene.machinery.update(seconds,dt,scene.weather);
@@ -609,8 +648,8 @@ final class Expedition extends Screen {
         }
         capture(true);
         double ox=mx[0],oy=my[0];glfwGetCursorPos(win(),mx,my);
-        if(recorder!=null){
-            advanceWorld(dt);
+        if(scene.strip!=null){
+            advanceWorld(dt);scene.strip.tick(this,dt);
             if(System.nanoTime()-saved>10_000_000_000L)save();
             return;
         }
@@ -707,7 +746,7 @@ final class Expedition extends Screen {
             g.drawCenteredString(font,"Esc    Встать",width/2,height-15,0xffcee0ea);
             return;
         }
-        if(!paused&&recorder!=null){recorder.draw(this,g);return;}
+        if(!paused&&scene.strip!=null){scene.strip.draw(this,g);return;}
         if(!paused&&rest.active()){rest.overlay(this,g);return;}
         if(!paused&&scene.paper.drawing()){
             g.drawCenteredString(font,"Колесо   Листать     Esc   Убрать",width/2,height-18,0xffeee6d4);return;
@@ -743,13 +782,8 @@ final class Expedition extends Screen {
             g.drawCenteredString(font,"Enter   /   Сохранить и выйти в меню",width/2,height/2+20,0xffdce7ed);
         }else if(scene.hand.placing){
             g.drawCenteredString(font,scene.hand.valid?"ЛКМ   Поставить     Колесо   Поворот     ПКМ   Отмена":"Найдите свободное место     ПКМ   Отмена",width/2,height-54,scene.hand.valid?0xff84e6bb:0xffffb192);
-        }else if(target instanceof Machinery.Drive drive&&drive.recorder()){
-            int ch=drive.channel();
-            var log=scene.weather.log;
-            String cover=log.open[ch]?"Закрыть":"Открыть";
-            String pen=log.lifted[ch]?"Опустить перо":"Поднять перо";
-            g.drawCenteredString(font,RecorderLog.TITLE[ch]+"   E  Лента    R  "+cover+" крышку",width/2,height-65,Engine.GOLD);
-            g.drawCenteredString(font,log.open[ch]?"G  "+pen:log.lifted[ch]?"Перо поднято":"Идёт запись",width/2,height-53,0xffeee6d4);
+        }else if(instrument()>=0){
+            instrumentHint(g);
         }else if(document!=null){
             String hint="E / R    Читать"+(scene.aimed!=null?"     ПКМ   Взять":"");
             int half=font.width(hint)/2+9;

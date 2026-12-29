@@ -106,18 +106,19 @@ float indoors(vec3 center,vec3 halfSize,vec3 ray){
     return clamp(min(travel.x,min(travel.y,travel.z)),0.,1.);
 }
 uniform int recorder;
-uniform float clockMinute;
+uniform vec2 rollTime;
 uniform sampler2D history;
 uniform mat4 chartSpace;
 vec3 chartInk(vec3 local){
     // Local -Z touches the pen. Positive rotation carries fresh ink towards -X.
-    float age=fract(atan(-local.x,-local.z)/6.28318530718)*1440.;
-    float level=(local.y+.196)/.37;
-    float sampleAge=max(0.,age-fract(clockMinute));
+    float age=fract(atan(-local.x,-local.z)/6.28318530718);
+    float level=(local.y+.185)/.348;
+    float sampleAge=fract(rollTime.x-age)*rollTime.y;
     int j=int(floor(sampleAge)),ch=recorder-1;
-    float a=texelFetch(history,ivec2(min(j,1439),0),0)[ch];
-    float b=texelFetch(history,ivec2(min(j+1,1439),0),0)[ch];
-    vec2 grid=vec2((clockMinute-age)/15.,level*(ch==0?45.:30.));
+    float a=texelFetch(history,ivec2(j%128,j/128),0)[ch];
+    float b=texelFetch(history,ivec2((j+1)%128,(j+1)/128),0)[ch];
+    if(b<0. && sampleAge<=rollTime.x*rollTime.y)b=a;
+    vec2 grid=vec2(sampleAge*96./rollTime.y,level*40.);
     vec2 width=clamp(fwidth(grid),.015,1.);
     vec2 lines=(1.-smoothstep(vec2(.02),width+.02,abs(fract(grid+.5)-.5)))*(1.-width);
     vec3 paper=mix(vec3(.91,.855,.72),vec3(.62,.42,.3),max(lines.x,lines.y)*.65);
@@ -156,7 +157,10 @@ void main(){
     vec3 paint=(emission==254. || tube)?texture(skins,uv).rgb:texture(albedo,uv).rgb;
     if(recorder!=0){
         vec3 local=(chartSpace*vec4(world,1.)).xyz;
-        if(abs(local.y+.011)<.202 && length(local.xz)>.18)paint=chartInk(local);
+        if(abs(local.y+.011)<.18 && length(local.xz)>.16){
+            if(recorder<0)paint=vec3(.21,.19,.16);
+            else paint=chartInk(local);
+        }
     }
     if(panelLight){color=vec4(paint*.95+.06,1.);return;}
     if(sheet)paint=mix(vec3(.91,.855,.73),vec3(.097,.075,.05),texture(inkPage,uv).r);

@@ -304,7 +304,9 @@ final class Lighting implements AutoCloseable {
                 if(drum){
                     var roll=(Machinery.Drive)groups.get(i);
                     matrix(main,"chartSpace",roll.inverse);
-                    glUniform1i(glGetUniformLocation(main,"recorder"),roll.channel()+1);
+                    int ch=roll.channel();var log=weather.log;
+                    glUniform1i(glGetUniformLocation(main,"recorder"),log.taken[ch]?-1:ch+1);
+                    glUniform2f(glGetUniformLocation(main,"rollTime"),(float)log.phase(ch),log.duration(ch));
                 }
                 groups.get(i).mesh.bind();groups.get(i).mesh.draw();
                 if(drum)glUniform1i(glGetUniformLocation(main,"recorder"),0);
@@ -361,7 +363,8 @@ final class Lighting implements AutoCloseable {
             scene.paper.draw(main,view,proj);
             if(scene.machinery.diesel.power())scene.pc.draw(view,proj);
             glUseProgram(main);
-            if(!scene.resting&&!scene.paper.drawing()&&!scene.pc.active()){
+            if(scene.strip!=null)scene.strip.render(main,view,proj);
+            else if(!scene.resting&&!scene.paper.drawing()&&!scene.pc.active()){
                 if(scene.tablet.drawing())scene.tablet.draw(main,view,proj);
                 else scene.hand.draw(main,view,proj);
             }
@@ -387,16 +390,15 @@ final class Lighting implements AutoCloseable {
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
         }else glBindTexture(GL_TEXTURE_2D,chartTexture);
         if(chartRevision!=log.revision){
-            float[] history=new float[RecorderLog.DAY*2];
-            for(int age=0;age<RecorderLog.DAY;age++)for(int i=0;i<2;i++){
-                double v=log.get(i,log.last-age);
-                history[age*2+i]=Double.isNaN(v)?-1:(float)RecorderLog.scale(i,v);
+            float[] history=new float[128*80*2];
+            for(int j=0;j<128*80;j++)for(int i=0;i<2;i++){
+                double v=log.trace(i,log.start[i]+j);
+                history[j*2+i]=Double.isNaN(v)?-1:(float)log.scale(i,v);
             }
-            glTexImage2D(GL_TEXTURE_2D,0,GL_RG32F,RecorderLog.DAY,1,0,GL_RG,GL_FLOAT,history);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RG32F,128,80,0,GL_RG,GL_FLOAT,history);
             chartRevision=log.revision;
         }
         glUniform1i(glGetUniformLocation(main,"history"),5);
-        glUniform1f(glGetUniformLocation(main,"clockMinute"),(float)((log.minute+196)%1440));
         glActiveTexture(GL_TEXTURE2);
     }
     public void close(){

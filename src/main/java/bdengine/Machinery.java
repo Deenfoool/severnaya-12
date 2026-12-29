@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class Machinery {
+    final RecorderBody[] bodies=new RecorderBody[2];
     final Diesel diesel=new Diesel();
     final List<Drive> drives=new ArrayList<>();
     static final class Pump extends Scene.Group {}
@@ -53,9 +54,8 @@ final class Machinery {
             float a=(float)(amount*value);
             motion.set(basis);
             if(number==-57||number==-60){
-                // Local pivot is 29 mm above the chart centre. Keep the nib on the paper.
-                float dy=(float)(-.029+.37*(target-.5));
-                motion.translate((float)(Math.sqrt(.489*.489-dy*dy)-.489),0,0).rotateZ((float)-Math.asin(dy/.489));
+                float dy=(float)(.348*(target-.5));
+                motion.translate((float)(.36-Math.sqrt(.36*.36-dy*dy)),0,0).rotateZ((float)Math.asin(dy/.36));
             }else if(number==75)motion.scale(1,(float)Math.max(.001,value),1);
             else if(button)motion.translate(0,0,a);
             else switch(axis){
@@ -90,16 +90,17 @@ final class Machinery {
         for(Drive d:drives){
             double v=switch(d.number){
                 case -58,-61 -> w.log.open[d.channel()]?1:0;
-                case -56,-59 -> ((seconds+11760)%86400)/86400;
-                case -57,-60 -> RecorderLog.scale(d.channel(),w.log.live[d.channel()]);
+                case -56,-59 -> w.log.phase(d.channel());
+                case -57,-60 -> w.log.range[d.channel()]<0?.5:w.log.scale(d.channel(),w.log.live[d.channel()]);
                 default -> diesel.position(d.number);
             };
             d.move(v,dt);
-            if((d.number==-57||d.number==-60)&&w.log.lifted[d.channel()]){
+            if((d.number==-57||d.number==-60)&&(w.log.taken[d.channel()]||!w.log.running(d.channel()))){
                 d.motion.translateLocal(-.021f*d.basis.m20(),-.021f*d.basis.m21(),-.021f*d.basis.m22());
                 d.motion.invert(d.back);
             }
         }
+        for(var body:bodies)if(body!=null)body.update(dt);
     }
     // Local dimensions in metres. Geometry follows the BDE desk or recorder in the editor.
     static void box(Scene.Group group,double[] m,String paint,double x,double y,double z,double w,double h,double depth){
@@ -109,11 +110,11 @@ final class Machinery {
     }
     static void mechanism(Drive d,double[] m){
         if(!d.drum()){
-            box(d,m,"cut_copper",-.227,0,-.004,.455,.014,.013);
-            box(d,m,"iron_block",-.458,0,-.004,.064,.008,.009);
-            box(d,m,d.channel()==0?"red_concrete":"blue_concrete",-.487,0,.001,.012,.008,.012);
-            box(d,m,"black_concrete",.041,0,-.005,.087,.021,.024);
-            box(d,m,"gold_block",0,0,-.022,.03,.03,.012);
+            box(d,m,"cut_copper",.153,0,-.006,.309,.017,.014);
+            box(d,m,"iron_block",.33,0,-.006,.06,.009,.009);
+            box(d,m,d.channel()==0?"red_concrete":"blue_concrete",.36,0,-.001,.012,.012,.015);
+            box(d,m,"gray_terracotta",-.019,0,-.004,.074,.028,.024);
+            box(d,m,"iron_block",0,0,-.022,.025,.025,.012);
             return;
         }
         // Continuous 40-sided writing surface with retaining rings and a winding key.
@@ -124,27 +125,11 @@ final class Machinery {
                 frame[j]=m[j]*c-m[j+2]*s;
                 frame[j+2]=m[j]*s+m[j+2]*c;
             }
-            box(d,frame,"smooth_sandstone",0,-.011,-.19,.0306,.407,.008);
-            for(double y:new double[]{-.226,.204})
-                box(d,frame,"gray_concrete",0,y,-.101,.0318,.026,.200);
+            box(d,frame,"smooth_sandstone",0,-.011,-.176,.0285,.36,.008);
+            for(double y:new double[]{-.202,.18})
+                box(d,frame,"gray_concrete",0,y,-.094,.0298,.022,.187);
         }
-        box(d,m,"iron_block",0,.234,0,.044,.036,.044);
-        box(d,m,"cut_copper",0,.259,0,.112,.018,.024);
-    }
-    static void recorders(Scene.Group group,double[] m){
-        for(double x:new double[]{-.649,.649}){
-            box(group,m,"iron_block",x-.221,1.29,-.396,.033,.565,.033);
-            box(group,m,"gray_concrete",x+.267,1.285,-.494,.029,.438,.03);
-            box(group,m,"cut_copper",x+.264,1.314,-.548,.035,.035,.125);
-            box(group,m,"light_gray_concrete",x+.267,1.314,-.615,.057,.057,.014);
-            box(group,m,"black_concrete",x+.267,1.314,-.625,.023,.009,.006);
-            for(int j=0;j<2;j++){
-                double a=x+(j==0?-.3:.3);
-                box(group,m,"gray_concrete",a,1.579,-.657,.114,.028,.03);
-                box(group,m,"iron_block",a,1.579,-.672,.062,.015,.011);
-            }
-            for(int j=0;j<13;j++)
-                box(group,m,"cut_copper",x+.4,1.066+.034*j,-.531,j%3==0?.058:.028,.005,.01);
-        }
+        box(d,m,"iron_block",0,.207,0,.044,.036,.044);
+        box(d,m,"cut_copper",0,.228,0,.112,.018,.024);
     }
 }

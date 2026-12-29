@@ -33,6 +33,9 @@ final class Labels implements AutoCloseable {
     private String locale;
 
 
+    void plate(String s,Matrix4f pose,JsonObject options,Scene.Group group){
+        labels.add(new Label(new TextDisplay(s,s,s,options),pose,group));
+    }
     void add(JsonObject node,double[] m,Scene.Group group){
         Matrix4f transform=new Matrix4f(
             (float)m[0],(float)m[4],(float)m[8],(float)m[12],
