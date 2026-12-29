@@ -58,6 +58,8 @@ final class DayOne {
     void select(int delta){selected=Math.floorMod(selected+delta,options().length);}
     void answer(){
         String code=queue.remove();
+        var tail=new ArrayDeque<>(queue);
+        queue.clear();
         int i=selected;
         elapsed=0;selected=0;
         switch(code){
@@ -67,10 +69,18 @@ final class DayOne {
             case "?talk" -> say(5,"A"+(i+1)+" V"+(i+2)+" A4 V5");
             case "?noise" -> {if(i==0)say(6,"A2 V1 A3");}
         }
+        queue.addAll(tail);
     }
-    record State(boolean inside,boolean powered,boolean windy,int period,boolean late,String readings){}
+    record State(boolean inside,boolean powered,boolean windy,int period,boolean late){}
     void inspect(){done.add("inspected");}
     boolean reported(int period){return done.contains("report"+period);}
+    void receipt(int period,String summary,boolean radio){
+        if(!done.add("report"+period))return;
+        if(radio){
+            say(4,"A3 V4");queue.add("="+summary);say(4,"V5");
+        }
+        age=0;
+    }
     boolean complete(){return done.contains("end")&&!busy();}
     // Return true for the one physical knock, before Андрей comments on it.
     boolean tick(double dt,State s){
@@ -88,20 +98,17 @@ final class DayOne {
         if(done.add("arrival"))say(1,"V1 ?arrival");
         else if(!done.contains("inside")){
             if(s.inside){done.add("inside");say(2,"A1 V1 ?room");age=0;}
+        }else if(s.late&&reported(2)){
+            done.add("end");say(7,"A1 V2 A3 V3");
         }else if(!done.contains("plant")){
-            if(s.late&&!done.contains("missed")&&s.readings.isEmpty()){
+            if(s.late&&!reported(2)&&!done.contains("missed")){
                 done.add("missed");say(7,"A1 V1 A2");
             }else if(s.powered&&done.contains("inspected")){
                 done.add("plant");say(3,"A1 V1 A2 V2");
                 say(4,"V1 A1 V2 A2 V3");
             }else if(age>=100&&done.add("reminder"))say(3,"V3 A3 V4");
-        }else if(!reported(s.period)&&!s.readings.isEmpty()){
-            done.add("report"+s.period);
-            say(4,"A3 V4");queue.add("="+s.readings);say(4,"V5");
-            age=0;
         }else if(s.late){
-            if(reported(2)){done.add("end");say(7,"A1 V2 A3 V3");}
-            else if(done.add("missed"))say(7,"A1 V1 A2");
+            if(done.add("missed"))say(7,"A1 V1 A2");
         }else if((reported(0)||reported(1))&&age>25&&s.inside){
             if(done.add("talk")){say(5,"V1 ?talk");age=0;}
             else if(s.windy&&done.add("knock")){say(6,"A1 ?noise");return true;}

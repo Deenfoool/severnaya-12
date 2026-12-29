@@ -31,6 +31,68 @@ final class Polus implements AutoCloseable {
     private int clickCount,lastButton,lastX,lastY;
     private long minute=-1;
     private int imported=-1;
+    private ReportPort port;
+    private int revision=-1;
+    private long retrySync;
+    private boolean triedPort;
+    private void reports(Expedition game,boolean changed){
+        if(!interactive()||!ready)return;
+        if(!triedPort){
+            triedPort=true;
+            try{port=new ReportPort();}
+            catch(java.io.IOException|LinkageError|SecurityException ex){System.err.println("Polus report port: "+ex);}
+        }
+        var d=game.dispatch;
+        String packet=port==null?null:port.poll();
+        if(packet!=null){
+            try{
+                String[] row=JSON.fromJson(packet,String[].class);
+                if(row.length!=7)throw new IllegalArgumentException();
+                int period=Integer.parseInt(row[0]);
+                if(period<0||period>2)throw new IllegalArgumentException();
+                var sheet=game.sheet(period);
+                if(!row[1].equals(stamp(game,sheet)))throw new IllegalArgumentException();
+                double[] values=new double[5];
+                for(int i=0;i<5;i++){
+                    String value=row[i+2];
+                    values[i]=value.isBlank()?Double.NaN:Double.parseDouble(value);
+                    if(!value.isBlank()&&!Double.isFinite(values[i]))throw new IllegalArgumentException();
+                }
+                d.submit(sheet,values,false,game.stationMinute());
+                game.save();
+            }catch(RuntimeException invalid){
+                d.message="Бланк устарел • обновите замеры";d.revision++;
+            }
+        }
+        long now=System.nanoTime();
+        if(!changed&&revision==d.revision&&now<retrySync)return;
+        retrySync=now+3_000_000_000L;revision=d.revision;
+        var periods=new ArrayList<Map<String,Object>>();
+        for(int i=0;i<3;i++){
+            var sheet=game.sheet(i);
+            String[] values=new String[5];
+            for(int j=0;j<5;j++)values[j]=Double.isFinite(sheet.data()[j])?Double.toString(sheet.data()[j]):"";
+            String[] submitted=new String[5];
+            for(int j=0;j<5;j++)submitted[j]=d.get(sheet.slot(),"v"+j).replace('.',',');
+            String stamp=stamp(game,sheet);
+            if(d.accepted(sheet.slot())||d.pending==sheet.slot()){
+                int m=Integer.parseInt(d.get(sheet.slot(),"time"));
+                stamp=stamp.substring(0,11)+String.format(Locale.ROOT,"%02d:%02d",m/60,m%60);
+            }
+            periods.add(Map.of("submitted",submitted,"label",Dispatch.NAME[i],"stamp",stamp,"values",values,
+                "status",d.status(sheet.slot()),"receipt",d.get(sheet.slot(),"receipt"),
+                "summary",d.get(sheet.slot(),"summary"),"slot",sheet.slot()));
+        }
+        var info=Map.of("url",port==null?"":port.url,"periods",periods,
+            "current",Dispatch.period(game.stationMinute()%1440),"message",d.message,
+            "online",d.connected,"reputation",d.reputation,"pending",d.pending);
+        send("","window.stationDispatch?.("+JSON.toJson(info)+")");
+    }
+    private static String stamp(Expedition game,Dispatch.Sheet sheet){
+        int m=sheet.minute();
+        return game.gameTime().toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))+
+            (m<0?" --:--":String.format(Locale.ROOT," %02d:%02d",m/60,m%60));
+    }
     final Matrix4f panel=new Matrix4f(),inverse=new Matrix4f();
     Vec3 center,normal,right,up,seat;
     double width,height,range;
@@ -74,15 +136,17 @@ final class Polus implements AutoCloseable {
         if(!started||failed)return;
         LocalDateTime t=game.gameTime();
         long m=t.toLocalDate().toEpochDay()*1440+t.getHour()*60+t.getMinute();
+        boolean changed=m!=minute||imported!=game.scene.field.count();
         if(m!=minute){
             minute=m;
             send("","window.Polus?.update({time:'"+t.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))+"',day:"+game.day()+"})");
         }
         int count=game.scene.field.count();
-        if(imported!=count){
+        if(ready&&imported!=count){
             imported=count;
             if(count>0)send("","window.receiveField("+game.scene.field.export()+")");
         }
+        reports(game,changed);
     }
     void enter(Expedition game){
         if(active())return;
@@ -99,6 +163,8 @@ final class Polus implements AutoCloseable {
     void leave(Expedition game){
         if(buttons!=0)for(int i=0;i<3;i++)if((buttons&(1<<i))!=0)click(i,false);
         seated=false;buttons=0;
+        if(port!=null){port.close();port=null;}
+        triedPort=false;retrySync=0;
         if(progress<=0)game.capture(true);
     }
     void tick(Expedition game,double dt){
@@ -244,6 +310,7 @@ final class Polus implements AutoCloseable {
         if(code==13&&down)send("Input.dispatchKeyEvent","{\"type\":\"char\",\"text\":\"\\r\",\"windowsVirtualKeyCode\":13}");
     }
     public void close(){
+        if(port!=null)port.close();
         if(started)frame(buffer,0);
         if(shader!=0){glDeleteProgram(shader);glDeleteTextures(texture);glDeleteVertexArrays(vao);}
     }

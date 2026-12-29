@@ -17,6 +17,10 @@ final class Rest {
     private boolean canWait(Expedition game){
         return !leaving&&focus.action.equals("seat")&&game.gameTime().toLocalTime().isBefore(NIGHT);
     }
+    private LocalTime next(Expedition game){
+        int hour=game.gameTime().getHour();
+        return hour<12?LocalTime.NOON:hour<18?LocalTime.of(18,0):NIGHT;
+    }
     private void advanceTo(Expedition game,LocalDateTime target){
         double end=Duration.between(game.startDate.atTime(3,16),target).getSeconds();
         while(game.seconds<end){
@@ -24,6 +28,7 @@ final class Rest {
             game.seconds+=step;
             game.scene.weather.update(game.scene.field,game.seconds,step,game.day());
             game.scene.machinery.update(game.seconds,step,game.scene.weather);
+            game.dispatchTick(step);
         }
         game.scene.time(target.toLocalTime().toSecondOfDay());
         game.save();
@@ -69,7 +74,7 @@ final class Rest {
     void update(Expedition game,double dt,double dx,double dy){
         elapsed+=dt;
         if(held&&canWait(game)&&blend==1&&(waiting+=dt)>=1.25){
-            advanceTo(game,game.gameTime().toLocalDate().atTime(NIGHT));
+            advanceTo(game,game.gameTime().toLocalDate().atTime(next(game)));
             waitKey(false);
         }
         if(!bed()){
@@ -103,7 +108,7 @@ final class Rest {
         if(focus.action.equals("seat")&&!leaving){
             String now=game.gameTime().toLocalTime().withSecond(0).withNano(0).toString();
             g.drawCenteredString(net.minecraft.client.Minecraft.getInstance().font,
-                now+(canWait(game)?"    ·    Удерживайте T до 22:10":""),game.width/2,game.height-38,0xffeee6d4);
+                now+(canWait(game)?"    ·    Удерживайте T до "+next(game):""),game.width/2,game.height-38,0xffeee6d4);
             if(waiting>0)g.fill(game.width/2-50,game.height-28,game.width/2-50+(int)(80*waiting),game.height-26,Engine.GOLD);
         }
         if(bed()&&elapsed>=1.55 && (!leaving||slept)){

@@ -73,6 +73,8 @@ public class Probe {
             clip.frame=1388;clip.play(game,e.getGuiGraphics());e.getGuiGraphics().flush();
             var scene=game.scene=game.loading.join();game.active=true;game.spawn();
             PlantTest.main(new String[0]);
+            DispatchTest.main(new String[0]);
+            DayOneTest.main(new String[0]);
             WeatherTest.main(new String[0]);
             RecorderTest.main(new String[0]);
             if(scene.machinery.drives.stream().filter(Machinery.Drive::recorder).count()!=6)throw new IOException("Recorder drives");

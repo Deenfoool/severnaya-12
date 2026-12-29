@@ -27,9 +27,9 @@ final class DayOneTest {
     }
     private static void play(int option,boolean missed){
         var d=new DayOne();
-        var outside=new DayOne.State(false,false,false,0,false,"");
-        var room=new DayOne.State(true,false,false,0,false,"");
-        var plant=new DayOne.State(true,true,false,0,false,"");
+        var outside=new DayOne.State(false,false,false,0,false);
+        var room=new DayOne.State(true,false,false,0,false);
+        var plant=new DayOne.State(true,true,false,0,false);
         d.tick(3,outside);check(!d.busy());
         d.tick(1,outside);drain(d,option);
         d.tick(4,outside);check(!d.busy());
@@ -39,18 +39,21 @@ final class DayOneTest {
         d.inspect();d.tick(1,plant);drain(d,option);
         d=resume(d);
         d.tick(1,room);check(!d.reported(0));
-        var morning=new DayOne.State(true,false,true,0,false,"-24 °C, 1000 гПа, 9 м/с");
+        var morning=new DayOne.State(true,false,true,0,false);
+        d.receipt(0,"-24 °C, 1000 гПа, 9 м/с",true);
         d.tick(1,morning);drain(d,option);check(d.reported(0));
         d.tick(30,morning);drain(d,option);
         check(d.tick(30,morning));drain(d,option);
         check(!d.tick(30,morning)&&!d.busy());
-        d.tick(2,new DayOne.State(true,false,true,1,false,"Дневные данные"));drain(d,option);
+        d.receipt(1,"Дневные данные",false);
+        check(!d.busy());
         check(d.reported(1));
         if(missed){
-            d.tick(1,new DayOne.State(true,false,true,2,true,""));drain(d,option);
+            d.tick(5,new DayOne.State(true,false,true,2,true));drain(d,option);
             check(!d.complete()&&!d.reported(2));
         }
-        var evening=new DayOne.State(true,false,true,2,true,"Вечерние данные");
+        var evening=new DayOne.State(true,false,true,2,true);
+        d.receipt(2,"Вечерние данные",false);
         d.tick(5,evening);drain(d,option);check(d.reported(2));
         d.tick(5,evening);drain(d,option);
         d=resume(d);d.tick(50,evening);check(d.complete());
