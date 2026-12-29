@@ -24,7 +24,7 @@ final class Expedition extends Screen {
     static boolean hasSave(){return last()!=null;}
     static CompletableFuture<Scene> read(){return CompletableFuture.supplyAsync(()->{
         try{return new Scene();}catch(IOException e){throw new CompletionException(e);}
-    });}
+    },Engine.ASSET_LOADER);}
     CompletableFuture<Scene> loading=read(),reload;
     String info="";
     long until;
@@ -191,7 +191,7 @@ final class Expedition extends Screen {
             var dir=LevelData.path().getParent().resolveSibling("intro");
             opening=CompletableFuture.supplyAsync(()->{
                 try{return new Intro(dir);}catch(IOException e){throw new CompletionException(e);}
-            });
+            },Engine.ASSET_LOADER);
         }
         file=resume?last():folder().resolve(UUID.randomUUID()+".sav");
     }

@@ -395,7 +395,19 @@ final class Lighting implements AutoCloseable {
                 double v=log.trace(i,log.start[i]+j);
                 history[j*2+i]=Double.isNaN(v)?-1:(float)log.scale(i,v);
             }
-            glTexImage2D(GL_TEXTURE_2D,0,GL_RG32F,128,80,0,GL_RG,GL_FLOAT,history);
+            int rowLength=glGetInteger(GL_UNPACK_ROW_LENGTH);
+            int skipPixels=glGetInteger(GL_UNPACK_SKIP_PIXELS);
+            int skipRows=glGetInteger(GL_UNPACK_SKIP_ROWS);
+            try {
+                glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
+                glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);
+                glPixelStorei(GL_UNPACK_SKIP_ROWS,0);
+                glTexImage2D(GL_TEXTURE_2D,0,GL_RG32F,128,80,0,GL_RG,GL_FLOAT,history);
+            } finally {
+                glPixelStorei(GL_UNPACK_ROW_LENGTH,rowLength);
+                glPixelStorei(GL_UNPACK_SKIP_PIXELS,skipPixels);
+                glPixelStorei(GL_UNPACK_SKIP_ROWS,skipRows);
+            }
             chartRevision=log.revision;
         }
         glUniform1i(glGetUniformLocation(main,"history"),5);

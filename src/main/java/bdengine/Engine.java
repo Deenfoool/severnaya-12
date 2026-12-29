@@ -16,6 +16,12 @@ import static bdengine.MenuFilm.Route.*;
 @Mod("bdengine")
 @Mod.EventBusSubscriber(modid="bdengine", value=Dist.CLIENT)
 public class Engine {
+    static final Executor ASSET_LOADER = task -> {
+        Thread thread = new Thread(task, "Severnaya asset loader");
+        thread.setDaemon(true);
+        thread.setContextClassLoader(Engine.class.getClassLoader());
+        thread.start();
+    };
     @SubscribeEvent
     public static void opening(ScreenEvent.Opening event) {
         if(event.getNewScreen() instanceof TitleScreen && !Minecraft.getInstance().isDemo())
@@ -70,7 +76,7 @@ public class Engine {
             minecraft.getWindow().setTitle("Северная-12");
             if(loading==null && film==null && !failed)loading=CompletableFuture.supplyAsync(()->{
                 try{return new MenuFilm();}catch(Exception e){throw new CompletionException(e);}
-            });
+            },Engine.ASSET_LOADER);
             left=Math.max(12,width/13);
             panel=Math.min(width-left*2,route==VAN?248:178);
             top=Math.max(8,(height-(route==HOME?153:202))/2);
