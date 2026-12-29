@@ -45,6 +45,8 @@ final class TabletRig implements AutoCloseable {
         return visible;
     }
 
+    boolean turning(){return direction!=0;}
+
     boolean writing() {
         return writing;
     }
@@ -211,6 +213,8 @@ final class TabletRig implements AutoCloseable {
             g.drawString(Integer.toString(pageNumber), WIDTH - 43, HEIGHT - 23);
             for (int i = 0; i < lines.size(); i++) {
                 String s = lines.get(i);
+                boolean crossed=pageNumber<=DutyBook.PAGES&&s.startsWith("~");
+                if(crossed)s=" "+s.substring(1);
                 advances[i] = new float[s.length() + 1];
                 if (s.isEmpty()) continue;
                 Font font = HAND.canDisplayUpTo(s) < 0 ? HAND : new Font(Font.SERIF, Font.ITALIC, 25);
@@ -220,6 +224,10 @@ final class TabletRig implements AutoCloseable {
                 line.translate(LEFT, TOP + i * LINE_HEIGHT + 22);
                 line.scale(factor, 1);
                 layout.draw(line, 0, 0);
+                if(crossed){
+                    line.setStroke(new java.awt.BasicStroke(2.2f));
+                    line.drawLine(1,-7,(int)layout.getAdvance()+3,-10);
+                }
                 line.dispose();
                 for (int j = 1; j <= s.length(); j++) {
                     var hit = java.awt.font.TextHitInfo.trailing(j - 1);

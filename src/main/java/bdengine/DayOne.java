@@ -72,6 +72,8 @@ final class DayOne {
         queue.addAll(tail);
     }
     record State(boolean inside,boolean powered,boolean windy,int period,boolean late){}
+    boolean has(String flag){return done.contains(flag);}
+    boolean heard(String cue){return has("D01_"+cue);}
     void inspect(){done.add("inspected");}
     boolean reported(int period){return done.contains("report"+period);}
     void receipt(int period,String summary,boolean radio){
@@ -90,7 +92,9 @@ final class DayOne {
             if(choosing()){
                 if(elapsed>=12)answer();
             }else if(elapsed>=Math.max(1.9,.45+text().length()/15.)){
-                queue.remove();elapsed=0;
+                String finished=queue.remove();
+                if(finished.startsWith("D01_"))done.add(finished);
+                elapsed=0;
             }
             return false;
         }

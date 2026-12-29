@@ -224,6 +224,8 @@ final class FieldBook {
         return pages.isEmpty() ? List.of() : List.copyOf(pages.get(page));
     }
 
+    void selectPage(int index){page=Math.max(0,Math.min(index,pageCount()-1));}
+
     int pageNumber() {
         return page + 1;
     }

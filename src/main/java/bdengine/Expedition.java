@@ -173,6 +173,8 @@ final class Expedition extends Screen {
     final Path file;
     final Dispatch dispatch=new Dispatch();
     private boolean transmitting,waitHeld;
+    final DutyBook duties=new DutyBook();
+    private int shownMinute=-1,shownRevision=-1,shownCount=-1;
     final DayOne shift=new DayOne();
     Difficulty mode;
     Scene scene;
@@ -207,7 +209,7 @@ final class Expedition extends Screen {
         try{
             Files.createDirectories(folder());
             Properties p=new Properties();
-            shift.save(p);dispatch.save(p);
+            shift.save(p);dispatch.save(p);duties.save(p);
             p.setProperty("slot",Integer.toString(selected));scene.machinery.diesel.save(p);scene.radio.save(p);scene.weather.save(p);scene.field.save(p);p.setProperty("clockStart",startDate.toString());p.setProperty("elapsed",Double.toString(seconds));
             p.setProperty("tablet",Boolean.toString(scene.tablet.visible()));
             p.setProperty("mode",mode.name());p.setProperty("camera",flight?homeX+" "+homeZ+" "+homeYaw+" "+homePitch:x+" "+z+" "+yaw+" "+pitch);
@@ -232,7 +234,7 @@ final class Expedition extends Screen {
         var p=new Properties();
         try(var in=Files.newInputStream(file)){p.load(in);}
         for(int i=0;p.containsKey("item."+i);i++)inventory.put(p.getProperty("item."+i),p.getProperty("label."+i,"Предмет"));
-        shift.load(p);dispatch.load(p);
+        shift.load(p);dispatch.load(p);duties.load(p);
         select(Integer.parseInt(p.getProperty("slot","0")));
         placed.clear();
         for(String key:p.stringPropertyNames())if(key.startsWith("placed."))placed.put(key.substring(7),Carry.Spot.decode(p.getProperty(key)));
@@ -354,9 +356,14 @@ final class Expedition extends Screen {
     }
     void use(){
         if(instrument()>=0){instrumentUse(1,false);return;}
+        if(scene.radiator&&!scene.hand.inspect){
+            duties.heat=true;shownMinute=-1;
+            notice("Осмотрел батарею и вентиль");save();return;
+        }
         if(scene.aimed!=null){
             var item=scene.aimed;
             if(inventory.size()>=6){notice("Все шесть ячеек заняты. Поставьте предмет клавишей R");return;}
+            if(item.name().equals("Ручной фонарь"))duties.torch=true;
             placed.remove(item.id());
             inventory.put(item.id(),item.name());select(inventory.size()-1);
             scene.removeItems(Set.of(item.id()));
@@ -468,24 +475,46 @@ final class Expedition extends Screen {
         if(on&&!inventory.containsKey(scene.boardId)){notice("Полевой планшет лежит на столе в спальне");return;}
         if(on){
             scene.hand.inspect=scene.hand.placing=false;
-            scene.tablet.page(scene.field.lines(),scene.field.pageNumber(),0);
+            duties.page=Math.min(duties.page,pages()-1);
+            displayPage(0);
         }
         String activeId=on?scene.boardId:scene.hand.id();
         if(inventory.containsKey(activeId))select(new ArrayList<>(inventory.keySet()).indexOf(activeId));
         scene.tablet.visible(on);measurement=null;
     }
+    int pages(){return DutyBook.PAGES+scene.field.pageCount();}
+    void displayPage(int direction){
+        List<String> lines;
+        if(duties.page<DutyBook.PAGES){
+            int now=stationMinute();
+            var data=sheet(Dispatch.period(now%1440)).data();
+            boolean tank=scene.field.readings().stream().anyMatch(e->
+                e.time().toLocalDate().equals(gameTime().toLocalDate())&&e.reading().channel().equals("gen36_075"));
+            lines=duties.lines(shift,dispatch,now,tank,inventory.containsKey(scene.boardId),
+                new boolean[]{Double.isFinite(data[0]),Double.isFinite(data[1]),Double.isFinite(data[2])});
+            shownMinute=now;shownRevision=dispatch.revision;shownCount=scene.field.count();
+        }else{
+            scene.field.selectPage(duties.page-DutyBook.PAGES);
+            lines=scene.field.lines();
+        }
+        scene.tablet.page(lines,duties.page+1,direction);
+    }
     void turnPage(int direction){
-        if(!scene.tablet.writing()&&scene.field.turn(direction))
-            scene.tablet.page(scene.field.lines(),scene.field.pageNumber(),direction);
+        if(scene.tablet.writing())return;
+        int next=duties.page+Integer.signum(direction);
+        if(next<0||next>=pages()||direction==0)return;
+        duties.page=next;
+        displayPage(direction);
     }
     void writeReading(){
         if(measurement==null||scene.tablet.writing())return;
         var field=scene.field;
-        int previous=field.pageNumber();
+        int previous=duties.page;
         var snapshot=field.reading(measurement.id());
         if(snapshot==null)return;
         if(!field.record(snapshot,gameTime())){notice("Этот замер уже записан за текущую минуту");return;}
-        if(previous!=field.pageNumber())scene.tablet.page(List.of(),field.pageNumber(),0);
+        duties.page=DutyBook.PAGES+field.pageNumber()-1;
+        if(previous!=duties.page)scene.tablet.page(List.of(),duties.page+1,0);
         scene.tablet.write(field.lines());save();
     }
     void hint(GuiGraphics g,Matrix4f proj,Matrix4f view){
@@ -560,7 +589,14 @@ final class Expedition extends Screen {
             paused=!paused;capture(!paused);if(paused)save();return true;
         }
         if(!active){if(key==GLFW_KEY_SPACE||key==GLFW_KEY_ENTER)skip=true;return true;}
-        if(paused){if(key==GLFW_KEY_ENTER)menu();return true;}
+        if(paused){
+            if(key==GLFW_KEY_LEFT||key==GLFW_KEY_RIGHT){
+                duties.speed=Math.floorMod(duties.speed+(key==GLFW_KEY_LEFT?-1:1),DutyBook.SPEEDS.length);
+                save();
+            }
+            if(key==GLFW_KEY_ENTER)menu();
+            return true;
+        }
         if(day()==1&&Subtitles.enabled&&shift.choosing()&&!scene.tablet.drawing()){
             if(key==GLFW_KEY_LEFT||key==GLFW_KEY_RIGHT){shift.select(key==GLFW_KEY_LEFT?-1:1);return true;}
             if(key==GLFW_KEY_ENTER){shift.answer();save();return true;}
@@ -670,8 +706,11 @@ final class Expedition extends Screen {
             if(scene.strip!=null){scene.strip.close();scene.strip=null;}
             paused=true;capture(false);return;
         }
-        seconds+=dt;scene.time(gameTime().toLocalTime().toSecondOfDay()+seconds%1);scene.weather.update(scene.field,seconds,dt,day());
-        scene.machinery.update(seconds,dt,scene.weather);
+        double speed=DutyBook.SPEEDS[duties.speed],elapsed=dt*speed;
+        seconds+=elapsed;
+        scene.time(gameTime().toLocalTime().toSecondOfDay()+seconds%1);
+        scene.weather.update(scene.field,seconds,elapsed,day(),dt);
+        scene.machinery.update(seconds,dt,scene.weather,speed);
         dispatchTick(dt);
         if(scene.machinery.diesel.alarm!=null){
             notice(scene.machinery.diesel.alarm);
@@ -733,6 +772,10 @@ final class Expedition extends Screen {
             }
         }
         zone=nextZone;
+        if(scene.radio.on&&scene.radio.channel==0)duties.radio=true;
+        if(scene.tablet.visible()&&!scene.tablet.turning()&&duties.page<DutyBook.PAGES&&
+            (shownMinute!=stationMinute()||shownRevision!=dispatch.revision||shownCount!=scene.field.count()))
+            displayPage(0);
         if(day()==1&&!scene.tablet.drawing()&&!scene.paper.drawing())firstShift(dt);
         if(System.nanoTime()-saved>10_000_000_000L)save();
     }
@@ -861,13 +904,16 @@ final class Expedition extends Screen {
             int a=width/2,b=height/2;
             g.fill(a-1,b-1,a+2,b+2,0x9905090d);
             g.fill(a,b,a+1,b+1,scene.aimed!=null?Engine.GOLD:0xfff0f3f5);
-            if(System.nanoTime()>=until&&reload==null)g.drawString(font,"Tab  Инвентарь    B  Планшет"+(crouch>.5?"     •     Присед":"")+(scene.tablet.visible()?"    Колесо   Лист "+scene.field.pageNumber()+" / "+scene.field.pageCount():scene.torch?"     •     F   Свет":""),9,40,0xffa9bbc6);
+            if(System.nanoTime()>=until&&reload==null)g.drawString(font,"Tab  Инвентарь    B  Планшет"+(crouch>.5?"     •     Присед":"")+(scene.tablet.visible()?"    Колесо   Лист "+(duties.page+1)+" / "+pages():scene.torch?"     •     F   Свет":""),9,40,0xffa9bbc6);
         }
         if(paused){
             g.fill(0,0,width,height,0xbb080f18);
             g.drawCenteredString(font,"С Е В Е Р Н А Я   /   1 2",width/2,height/2-30,Engine.GOLD);
             g.drawCenteredString(font,"Esc   /   Продолжить",width/2,height/2,0xffffffff);
             g.drawCenteredString(font,"Enter   /   Сохранить и выйти в меню",width/2,height/2+20,0xffdce7ed);
+            g.drawCenteredString(font,"←   Время ×"+DutyBook.SPEEDS[duties.speed]+"   →",width/2,height/2+40,Engine.GOLD);
+        }else if(scene.radiator&&!scene.hand.inspect&&!scene.hand.placing){
+            g.drawCenteredString(font,"E   Проверить батарею",width/2,height-54,Engine.GOLD);
         }else if(scene.hand.placing){
             g.drawCenteredString(font,scene.hand.valid?"ЛКМ   Поставить     Колесо   Поворот     ПКМ   Отмена":"Найдите свободное место     ПКМ   Отмена",width/2,height-54,scene.hand.valid?0xff84e6bb:0xffffb192);
         }else if(instrument()>=0){

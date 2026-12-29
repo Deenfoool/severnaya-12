@@ -37,14 +37,15 @@ final class Diesel {
         return running[i]?.65+.35*feed[i]+.075*share(i):0;
     }
     private void stop(int i){running[i]=false;start[i]=0;}
-    void tick(double dt){
+    void tick(double dt){tick(dt,1);}
+    void tick(double dt,double speed){
         for(int i=0;i<2;i++)if(!supplied(i))stop(i);
         for(int n=0;n<pulse.length;n++)pulse[n]=max(0,pulse[n]-dt);
         // Split at state transitions so sleeping costs the same fuel as staying awake.
         while(dt>0){
             if(litres>=CAPACITY||reserve<=0)transfer=false;
-            double inflow=transfer?(power()?2:.3):0;
-            double burn=rate()/3600,step=dt;
+            double inflow=transfer?(power()?2:.3)*speed:0;
+            double burn=rate()*speed/3600,step=dt;
             for(double left:start)if(left>0)step=min(step,left);
             boolean trip=load()>capacity();
             if(!trip)overload=0;
@@ -58,7 +59,7 @@ final class Diesel {
                 turns[i]=(turns[i]+(target*step-change*tau)/60)%1;
                 rpm[i]+=change;
                 double temperature=running[i]?60+5*feed[i]+.55*share(i):15;
-                heat[i]+=(temperature-heat[i])*(-expm1(-step/180));
+                heat[i]+=(temperature-heat[i])*(-expm1(-step*speed/180));
                 start[i]=max(0,start[i]-step);
             }
             litres+=(inflow-burn)*step;

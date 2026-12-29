@@ -14,7 +14,10 @@ final class Weather extends Atmosphere {
     private final List<Drive> drives=new ArrayList<>();
 
     void update(FieldBook field,double t,double dt,long today){
-        advance(t,dt,today);
+        update(field,t,dt,today,dt);
+    }
+    void update(FieldBook field,double t,double dt,long today,double animation){
+        advance(t,dt,today,animation);
         record(log,t,dt);
         double rh=humidity,air=temperature;
         values.put("obs_025",direction);values.put("windFrom",direction);

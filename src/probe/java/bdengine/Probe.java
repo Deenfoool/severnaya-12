@@ -75,6 +75,7 @@ public class Probe {
             PlantTest.main(new String[0]);
             DispatchTest.main(new String[0]);
             DayOneTest.main(new String[0]);
+            DutyTest.main(new String[0]);
             WeatherTest.main(new String[0]);
             RecorderTest.main(new String[0]);
             if(scene.machinery.drives.stream().filter(Machinery.Drive::recorder).count()!=6)throw new IOException("Recorder drives");

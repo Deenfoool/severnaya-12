@@ -45,6 +45,8 @@ final class Scene implements AutoCloseable {
     Vec3 surface;
     double distance;
     Item aimed;
+    private final Set<Part> radiators=Collections.newSetFromMap(new IdentityHashMap<>());
+    boolean radiator;
     private SurfaceFit fit;
     final Map<Part,Vec3> inkSide=new IdentityHashMap<>();
     final Map<Part,String> papers=new IdentityHashMap<>();
@@ -385,6 +387,10 @@ final class Scene implements AutoCloseable {
                     groups.add(key);
                 }else walk(q,m,group,door,depth+1,circuit,solid,lamp);
             }
+            if(switch(string(n,"name","")){
+                case "Чугунная батарея","Вентиль отопления","Кран отопления","Кран батареи" -> true;
+                default -> false;
+            })radiators.addAll(group.parts.subList(firstPart,group.parts.size()));
             if(fit!=null&&pointer!=null)fit.track(pointer,group.parts.subList(firstPart,group.parts.size()));
             if("screen".equals(type)&&"polus90".equals(string(props,"id",""))&&group.parts.size()>firstPart)
                 pc.screen(group.parts.get(firstPart),Float.parseFloat(string(props,"interactionRange","1.45")));
@@ -498,7 +504,7 @@ final class Scene implements AutoCloseable {
         return true;
     }
     Group aim(Vec3 eye,Vec3 dir,double range){
-        double reach=range;range=Math.max(2.25,range);
+        radiator=false;double reach=range;range=Math.max(2.25,range);
         readingPart=null;reading=null;aimed=null;surface=null;double best=range*range;Group hit=null;
         for(Group g:groups){
             Vec3 from=g.local(eye,g.progress),to=g.local(eye.add(dir.scale(range)),g.progress);
@@ -507,13 +513,13 @@ final class Scene implements AutoCloseable {
                 if(!part.box.intersects(bounds))continue;
                 var p=part.box.clip(from,to);
                 if(p.isPresent()&&p.get().distanceToSqr(from)<best){
-                    best=p.get().distanceToSqr(from);hit=g;aimed=items.get(part);reading=papers.get(part);readingPart=reading==null?null:part;
+                    best=p.get().distanceToSqr(from);hit=g;radiator=radiators.contains(part);aimed=items.get(part);reading=papers.get(part);readingPart=reading==null?null:part;
                     surface=(g==building||g.fixture!=null&&g.fixture.action.equals("desk"))&&Math.abs(p.get().y-part.box.maxY)<.0001&&dir.y<0?p.get():null;
                 }
             }
         }
         distance=hit==null?Double.NaN:Math.sqrt(best);
-        if(distance>reach){aimed=null;surface=null;return null;}
+        if(distance>reach){radiator=false;aimed=null;surface=null;return null;}
         if(hit instanceof Machinery.Drive d&&d.interactive())return d;
         if(hit instanceof Machinery.Pump)return hit;
         if(hit instanceof RecorderBody.Control)return hit;

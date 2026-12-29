@@ -102,7 +102,8 @@ final class Machinery {
     private static int parse(String key){
         try{return Integer.parseInt(key);}catch(NumberFormatException e){return 0;}
     }
-    void update(double seconds,double dt,Weather w){
+    void update(double seconds,double dt,Weather w){update(seconds,dt,w,1);}
+    void update(double seconds,double dt,Weather w,double speed){
         int lamps=0;
         if(scene.lighting!=null){
             var lights=scene.lighting.lights;
@@ -112,7 +113,7 @@ final class Machinery {
             }
         }
         diesel.demand(lamps,scene.pc.active());
-        diesel.tick(dt);
+        diesel.tick(dt,speed);
         if(transferSwitch!=null)transferSwitch.update(dt,diesel.transfer);
         for(Drive d:drives){
             double v=switch(d.number){

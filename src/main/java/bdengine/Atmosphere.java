@@ -81,7 +81,9 @@ class Atmosphere {
         log.update(t,pressure,temperature);
     }
 
-    void advance(double t,double dt,long today){
+    void advance(double t,double dt,long today){advance(t,dt,today,dt);}
+    void advance(double t,double dt,long today,double animation){
+        double ratio=dt>0?animation/dt:1;
         // Midpoint values are constant within each whole second, including partial frames.
         double midnight=floor((t+11760)/86400)*86400-11760; // 03:16 local start
         for(double at=max(0,t-dt);at<t;){
@@ -95,6 +97,7 @@ class Atmosphere {
             // Snow depth in cm, separate from liquid equivalent in mm.
             double decay=-expm1(-step/604800);
             accumulation=clamp(accumulation+(snow/1800*(1.15-.55*blowing)*604800-accumulation)*decay,0,150);
+            step*=ratio;
             rotor+=speed*step;
             driftX=(driftX+windX*step)%32;
             driftZ=(driftZ+windZ*step)%32;
@@ -103,7 +106,7 @@ class Atmosphere {
         }
         sample(t);
         if(day!=today){minimum=temperature;water=0;day=today;}
-        skyTime=(float)(t%(200*PI));
+        skyTime=(float)((skyTime+animation)%(200*PI));
         soil20=-16+1.6*noise(t/9000,14);
         soil80=-8+.7*noise(t/35000,15);
     }
