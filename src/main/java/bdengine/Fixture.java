@@ -21,11 +21,12 @@ final class Fixture {
         String action=string(p,"interaction","furniture".equals(string(p,"type",""))?string(p,"action",""):"");
         if(!Set.of("seat","bed","desk","hinge","slide","flush","tap","curtain","supply").contains(action))return null;
         var group=new Scene.Group();
-        group.id=string(p,"id",string(n,"uuid",""));
+        group.uuid=string(n,"uuid","");
+        group.id=string(p,"id",group.uuid);
         group.x=m[3];group.y=m[7];group.z=m[11];
         group.fixture=new Fixture(action,new Marker(string(n,"name",""),"furniture",
             transform(m,0,0,0),p,m,group));
-        return group;
+        return group.fixture.inverse.isFinite()&&Float.isFinite(group.fixture.amount)?group:null;
     }
     Fixture(String kind,Marker a){
         anchor=a;action=kind;
@@ -82,9 +83,9 @@ final class Fixture {
         boolean state=!anchor.owner().open;
         var scene=game.scene;
         if(action.equals("flush")){
-            if(scene.water.blocked(scene,link)){game.notice("Вода перекрыта");return;}
-            if(scene.water.flush>0)return;
-            state=true;scene.water.flush=3.1;
+            if(scene.water.blocked(scene,supply.isEmpty()?link:supply)){game.notice("Вода перекрыта");return;}
+            if(!scene.water.startFlush(link))return;
+            state=true;
         }
         boolean together=action.equals("flush")||action.equals("curtain");
         for(var g:scene.groups){

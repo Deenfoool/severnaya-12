@@ -49,6 +49,7 @@ final class Paper implements AutoCloseable {
     private double lift, turn;
     private int page, nextPage;
     private String current;
+    private Scene.Part source;
     private int shader, vao, matrix, bend, mode, ink;
 
     Paper(Scene scene) {
@@ -64,7 +65,9 @@ final class Paper implements AutoCloseable {
         return active || lift > 0;
     }
 
-    void open(String id) {
+    void open(String id) { open(id,null); }
+
+    void open(String id, Scene.Part part) {
         if (id == null || id.isBlank() || "desktop".equals(id)) return;
         loadCatalog();
         if (!id.equals(current) || !active) {
@@ -72,6 +75,7 @@ final class Paper implements AutoCloseable {
             page = nextPage = 0;
             turn = 0;
         }
+        source = id.equals(scene.papers.get(part)) ? part : null;
         active = true;
     }
 
@@ -327,6 +331,7 @@ final class Paper implements AutoCloseable {
         var frustum = new org.joml.FrustumIntersection(vp);
         glBindVertexArray(vao);
         for (var entry : surfaces.entrySet()) {
+            if (entry.getKey()==source && drawing()) continue;
             var surface = entry.getValue();
             String id = scene.papers.get(entry.getKey());
             if (!documents.containsKey(id)) continue;
@@ -355,6 +360,18 @@ final class Paper implements AutoCloseable {
         double t = turn <= 0 ? 0 : Math.sin(turn / TURN_SECONDS * Math.PI);
         var pose = new Matrix4f().translation(-.038f, -.012f - hide * .54f, -.406f - retreat)
             .rotateY(-.08f).rotateX(-.11f - hide * .35f).rotateZ(.025f + hide * .19f);
+        if (source!=null && lift<1) {
+            var surface=surfaces.get(source);
+            if (surface!=null) {
+                var origin=new Matrix4f(view).mul(surface.group.model()).transformPosition(source.box().getCenter().toVector3f());
+                if (origin.z<-.1f) {
+                    origin.x*=projection.m00()/vp.m00();
+                    origin.y*=projection.m11()/vp.m11();
+                    pose.setTranslation(origin.lerp(new Vector3f(-.038f,-.012f,-.406f-retreat),(float)MenuFilm.smooth(lift)));
+                    pose.rotateX(-hide*.85f);
+                }
+            }
+        }
         var hand = new Matrix4f(view).invert().mul(pose)
             .translate(-.151f, -.121f, -.015f).rotateZ(-.35f).scale(-.79f, .79f, .79f);
         glClear(GL_DEPTH_BUFFER_BIT);

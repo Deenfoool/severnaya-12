@@ -7,6 +7,26 @@ import java.time.*;
 
 final class Rest {
     private Fixture focus;
+    private static final LocalTime NIGHT=LocalTime.of(22,10);
+    private double waiting;
+    private boolean held;
+    void waitKey(boolean pressed){
+        held=pressed;
+        if(!pressed)waiting=0;
+    }
+    private boolean canWait(Expedition game){
+        return !leaving&&focus.action.equals("seat")&&game.gameTime().toLocalTime().isBefore(NIGHT);
+    }
+    private void advanceTo(Expedition game,LocalDateTime target){
+        double end=Duration.between(game.startDate.atTime(3,16),target).getSeconds();
+        while(game.seconds<end){
+            double step=Math.min(15,end-game.seconds);
+            game.seconds+=step;
+            game.scene.weather.update(game.scene.field,game.seconds,step,game.day());
+        }
+        game.scene.time(target.toLocalTime().toSecondOfDay());
+        game.save();
+    }
     private LocalDateTime wake;
     private double elapsed,blend,heading,tilt,turn,nod;
     private boolean leaving,slept;
@@ -16,7 +36,7 @@ final class Rest {
     boolean desk(){return active()&&focus.action.equals("desk");}
     void begin(Expedition game,Fixture f){
         if(active()||game.flight)return;
-        if(f.action.equals("bed")&&game.gameTime().toLocalTime().isBefore(LocalTime.of(22,10))){
+        if(f.action.equals("bed")&&game.gameTime().toLocalTime().isBefore(NIGHT)){
             game.notice("Спать можно с 22:10   ·   Сейчас "+game.gameTime().toLocalTime().withSecond(0).withNano(0));return;
         }
         var a=f.anchor;
@@ -24,7 +44,7 @@ final class Rest {
         for(var part:a.owner().parts)box=box==null?part.box():box.minmax(part.box());
         if(box==null)return;
         wake=game.gameTime().toLocalDate().plusDays(1).atTime(7,0);
-        focus=f;elapsed=blend=turn=nod=0;leaving=slept=false;
+        waitKey(false);focus=f;elapsed=blend=turn=nod=0;leaving=slept=false;
         var center=box.getCenter();
         var dir=LevelData.transform(a.parent(),a.number("lookX",0),0,a.number("lookZ",1)).subtract(a.pos()).normalize();
         point=new Vec3(center.x,box.minY+a.number("seatHeight",.46f)+.79,center.z);
@@ -47,20 +67,18 @@ final class Rest {
     void leave(){if(!bed()||elapsed<1.8)leaving=true;}
     void update(Expedition game,double dt,double dx,double dy){
         elapsed+=dt;
+        if(held&&canWait(game)&&blend==1&&(waiting+=dt)>=1.25){
+            advanceTo(game,game.gameTime().toLocalDate().atTime(NIGHT));
+            waitKey(false);
+        }
         if(!bed()){
             turn=Math.max(-1.68,Math.min(1.68,turn+dx));
             nod=Math.max(-1.35-tilt,Math.min(1.33-tilt,nod-dy));
         }
         if(bed()&&!leaving){
             if(!slept&&elapsed>=2.55){
-                double end=Duration.between(game.startDate.atTime(3,16),wake).getSeconds();
-                while(game.seconds<end){
-                    double step=Math.min(15,end-game.seconds);
-                    game.seconds+=step;
-                    game.scene.weather.update(game.scene.field,game.seconds,step,game.day());
-                }
-                game.scene.time(wake.toLocalTime().toSecondOfDay());
-                slept=true;game.save();
+                advanceTo(game,wake);
+                slept=true;
             }
             if(elapsed>=4.2)leaving=true;
         }
@@ -81,6 +99,12 @@ final class Rest {
             .translate((float)-eye.x,(float)(-eye.y-arc),(float)-eye.z);
     }
     void overlay(Expedition game,GuiGraphics g){
+        if(focus.action.equals("seat")&&!leaving){
+            String now=game.gameTime().toLocalTime().withSecond(0).withNano(0).toString();
+            g.drawCenteredString(net.minecraft.client.Minecraft.getInstance().font,
+                now+(canWait(game)?"    ·    Удерживайте T до 22:10":""),game.width/2,game.height-38,0xffeee6d4);
+            if(waiting>0)g.fill(game.width/2-50,game.height-28,game.width/2-50+(int)(80*waiting),game.height-26,Engine.GOLD);
+        }
         if(bed()&&elapsed>=1.55 && (!leaving||slept)){
             double blink=MenuFilm.smooth((elapsed-1.55)/.14)-MenuFilm.smooth((elapsed-1.69)/.17)
                 +MenuFilm.smooth((elapsed-1.94)/.42)-MenuFilm.smooth((elapsed-3.68)/.65);

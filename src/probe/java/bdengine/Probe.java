@@ -217,12 +217,16 @@ public class Probe {
             var center=g.fixture.anchor.pos();
             var eyeAt=center.add(0,.35,center.z>10?-1:1);
             var active=scene.aim(eyeAt,center.subtract(eyeAt).normalize(),2.25);
+            if(active!=g)throw new IOException("aim tap "+g.id);
             System.out.println("TAP "+g.id+" from "+eyeAt+" hit="+(active==null?"none":active.id));
         }
         var chair=new net.minecraft.world.phys.Vec3(25.03,2.48,16.01);
         var aim=scene.aim(chair,new net.minecraft.world.phys.Vec3(26.05,1.43,16.56).subtract(chair).normalize(),2.25);
+        if(aim==null||aim.fixture==null||!aim.fixture.action.equals("seat"))throw new IOException("aim chair");
+        var keys=new java.util.HashSet<String>();
         System.out.println("CHAIR "+(aim==null?"none":aim.id));
         for(var g:scene.groups)if(g.fixture!=null){
+            if(!keys.add(g.stateKey()))throw new IOException("duplicate "+g.id);
             counts.merge(g.fixture.action,1,Integer::sum);
             if(g.parts.isEmpty())System.out.println("EMPTY "+g.id);
             if(!g.fixture.stationary){
@@ -238,11 +242,17 @@ public class Probe {
         var seat=scene.groups.stream().filter(g->g.fixture!=null&&g.fixture.action.equals("seat")).findFirst().orElseThrow();
         game.flight=false;seat.fixture.use(game);game.rest.update(game,.8,0,0);
         if(!game.rest.active())throw new IOException("seat");
-        game.rest.leave();game.rest.update(game,1,0,0);
         var bed=scene.groups.stream().filter(g->g.fixture!=null&&g.fixture.action.equals("bed")).findFirst().orElseThrow();
         game.seconds=18*3600+53*60;
+        game.rest.leave();game.rest.update(game,1,0,0);
         bed.fixture.use(game);if(game.rest.active())throw new IOException("early sleep");
-        game.seconds+=60;bed.fixture.use(game);game.rest.update(game,1.52,0,0);
+        seat.fixture.use(game);game.rest.update(game,1,0,0);
+        game.keyPressed(84,0,0);game.rest.update(game,.5,0,0);game.keyReleased(84,0,0);
+        if(game.gameTime().getMinute()!=9)throw new IOException("cancel wait");
+        game.keyPressed(84,0,0);game.rest.update(game,1.3,0,0);game.keyReleased(84,0,0);
+        if(!game.gameTime().toLocalTime().equals(java.time.LocalTime.of(22,10)))throw new IOException("wait");
+        game.rest.leave();game.rest.update(game,1,0,0);
+        bed.fixture.use(game);game.rest.update(game,1.52,0,0);
         var v=new Matrix4f();game.rest.camera(game,v);
         scene.draw(v,new Matrix4f().perspective(1.22f,12f/7,.025f,500),.5);
         snapshot("sleep");
@@ -254,16 +264,16 @@ public class Probe {
         eye=2.24f;shot(scene,"shower",4.25,2.75,0,-.17);
         var flush=scene.groups.stream().filter(g->g.fixture!=null&&g.fixture.action.equals("flush")).findFirst().orElseThrow();
         flush.fixture.use(game);game.advanceWorld(.25);
-        if(scene.water.flush<=0)throw new IOException("flush");
+        if(!scene.water.flushes.containsKey(flush.fixture.link)||!scene.water.startFlush("second")||scene.water.startFlush("second"))throw new IOException("flush");
         eye=2.33f;shot(scene,"bath",2.6,1.86,0,-.53);
-        game.advanceWorld(3.2);if(scene.water.flush!=0||flush.open)throw new IOException("reset");
+        game.advanceWorld(3.2);if(!scene.water.flushes.isEmpty()||flush.open)throw new IOException("reset");
         eye=2.08f;shot(scene,"letter",25.53,17.05,Math.PI,-1.1);
         game.document="letter";game.keyPressed(69,0,0);game.keyReleased(69,0,0);game.advanceWorld(.4);
         if(!scene.paper.active())throw new IOException("paper");
         shot(scene,"held-paper",25.53,16.28,Math.PI,-.4);
         game.keyPressed(256,0,0);game.advanceWorld(.4);
         for(var item:scene.library.values())if(game.inventory.size()<6)game.inventory.put(item.item.id(),item.item.name());
-        game.select(1);game.slot(2);
+        game.slot(1);game.slot(2);if(game.selected!=2)throw new IOException("swap");
         game.init(Minecraft.getInstance(),600,350);game.paused=false;
         com.mojang.blaze3d.systems.RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0,600,350,0,1000,21000),com.mojang.blaze3d.vertex.VertexSorting.ORTHOGRAPHIC_Z);
         game.hotbar.draw(game,gui);gui.flush();snapshot("slots");

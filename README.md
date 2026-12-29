@@ -1,10 +1,10 @@
 # Северная-12
 
-**BD Engine 2.8.1 · Minecraft Java 1.20.1 · Forge · JDK 17**
+**BD Engine 2.8.2 · Minecraft Java 1.20.1 · Forge · JDK 17**
 
 ![Кинематографическое меню](docs/gallery/menu-HOME-100.png)
 
-[Карта станции](run/levels/Severnaya-12.bdengine) · [Сцена меню](run/intro/Menu.bdengine) · [Мод 2.8.1](dist/bdengine-2.8.1.jar) · [Интерактивная мебель в BDE](run/levels/BDE-Living.md)
+[Карта станции](run/levels/Severnaya-12.bdengine) · [Сцена меню](run/intro/Menu.bdengine) · [Мод 2.8.2](dist/bdengine-2.8.2.jar) · [Интерактивная мебель в BDE](run/levels/BDE-Living.md)
 
 ## Днём на работе
 

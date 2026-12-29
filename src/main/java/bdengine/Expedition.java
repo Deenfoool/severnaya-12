@@ -93,6 +93,7 @@ final class Expedition extends Screen {
             bag=false;capture(true);board(!scene.tablet.visible());return;
         }
         board(false);
+        select(new ArrayList<>(inventory.keySet()).indexOf(id));
         if(!scene.library.containsKey(id)){bag=false;capture(true);notice("Модель скрыта или удалена в BDE");return;}
         hand.equip(id.equals(hand.id())?"":id);
         if(heldDocument()!=null)scene.paper.open(heldDocument());
@@ -190,7 +191,7 @@ final class Expedition extends Screen {
             p.setProperty("tablet",Boolean.toString(scene.tablet.visible()));
             p.setProperty("mode",mode.name());p.setProperty("camera",flight?homeX+" "+homeZ+" "+homeYaw+" "+homePitch:x+" "+z+" "+yaw+" "+pitch);
             for(String id:scene.off)p.setProperty("off."+id,"true");
-            for(var g:scene.groups)if(g.open&&(g.fixture==null||!g.fixture.action.equals("flush")))p.setProperty(g.id,"open");
+            for(var g:scene.groups)if(g.open&&g.persistent())p.setProperty(g.stateKey(),"open");
             int i=0;
             for(var entry:inventory.entrySet()){
                 p.setProperty("item."+i,entry.getKey());p.setProperty("label."+i++,entry.getValue());
@@ -224,7 +225,11 @@ final class Expedition extends Screen {
         String[] c=p.getProperty("camera").split(" ");
         x=Double.parseDouble(c[0]);z=Double.parseDouble(c[1]);yaw=Double.parseDouble(c[2]);pitch=Double.parseDouble(c[3]);
         for(String k:p.stringPropertyNames())if(k.startsWith("off."))scene.off.add(k.substring(4));
-        for(var g:scene.groups)if(p.containsKey(g.id)){g.open=true;g.progress=1;}
+        var migrated=new HashSet<String>();
+        for(var g:scene.groups)if(g.persistent()&&("open".equals(p.getProperty(g.stateKey()))||
+            !g.uuid.isBlank()&&"open".equals(p.getProperty(g.id))&&migrated.add(g.id))){
+            g.open=true;g.progress=1;
+        }
         double offset=scene.spawnY()-Double.parseDouble(p.getProperty("anchorY",Double.toString(scene.spawnY())));
         recover(Double.parseDouble(p.getProperty("feet","0"))+offset);
     }
@@ -304,8 +309,13 @@ final class Expedition extends Screen {
         Scene next=null;
         try{
             next=reload.join();
-            for(var g:next.groups)for(var old:scene.groups)if(!g.id.isEmpty()&&g.id.equals(old.id)){
-                g.open=old.open;g.progress=old.progress;
+            var previous=new HashMap<String,Scene.Group>();
+            for(var g:scene.groups)if(g.persistent())previous.put(g.stateKey(),g);
+            for(var g:next.groups)if(g.persistent()){
+                var old=previous.get(g.stateKey());
+                if(old!=null&&Objects.equals(g.fixture==null?null:g.fixture.action,old.fixture==null?null:old.fixture.action)){
+                    g.open=old.open;g.progress=old.progress;
+                }
             }
             next.off.clear();next.off.addAll(scene.off);
             next.debug=scene.debug;
@@ -358,6 +368,7 @@ final class Expedition extends Screen {
         if(key==GLFW_KEY_SPACE)jumpHeld=false;
         if(key==GLFW_KEY_F)torchHeld=false;
         if(key==GLFW_KEY_R||key==GLFW_KEY_Q)actionHeld=false;
+        if(key==GLFW_KEY_T)rest.waitKey(false);
         if(key==GLFW_KEY_E)useHeld=false;
         return super.keyReleased(key,scan,mods);
     }
@@ -423,6 +434,7 @@ final class Expedition extends Screen {
             return true;
         }
         if(active&&!paused&&rest.active()){
+            if(key==GLFW_KEY_T)rest.waitKey(true);
             if(key==GLFW_KEY_ESCAPE||key==GLFW_KEY_SPACE||key==GLFW_KEY_E&&!useHeld)rest.leave();
             return true;
         }
@@ -466,7 +478,7 @@ final class Expedition extends Screen {
         }
         if(!scene.hand.placing&&(key==GLFW_KEY_E||key==GLFW_KEY_R||key==GLFW_KEY_P)){
             if(document!=null&&!document.equals("board")&&!document.equals("desktop")&&key!=GLFW_KEY_P){
-                board(false);scene.paper.open(document);return true;
+                board(false);scene.paper.open(document,scene.readingPart);return true;
             }
             if(scene.pc.near&&grounded&&!flight&&(key==GLFW_KEY_P||target==null||target.fixture==null)){scene.pc.enter(this);return true;}
         }
@@ -531,6 +543,7 @@ final class Expedition extends Screen {
     }
     void update(double dt){
         if(!minecraft.isWindowActive()){
+            rest.waitKey(false);
             if(scene.pc.active()){scene.pc.leave(this);scene.pc.progress=0;}
             paused=true;capture(false);return;
         }

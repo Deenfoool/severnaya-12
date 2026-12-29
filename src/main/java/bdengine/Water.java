@@ -10,7 +10,8 @@ import static org.lwjgl.opengl.GL33C.*;
 final class Water {
     private int program,vao;
     private double time,nextSound;
-    double flush;
+    final Map<String,Double> flushes=new HashMap<>();
+    boolean startFlush(String id){return !id.isBlank()&&flushes.putIfAbsent(id,3.1)==null;}
     private final Map<String,Float> flow=new HashMap<>();
     boolean blocked(Scene scene,String id){
         if(id.isEmpty())return false;
@@ -18,9 +19,13 @@ final class Water {
         return false;
     }
     void tick(Expedition game,double dt){
-        time+=dt;flush=Math.max(0,flush-dt);
+        time+=dt;
         flow.clear();
-        if(flush>0)flow.put("cistern",(float)Math.min(1,flush*2));
+        if(!flushes.isEmpty()){
+            flushes.replaceAll((id,left)->left-dt);
+            flushes.values().removeIf(left->left<=0);
+            flushes.forEach((id,left)->flow.put(id,(float)Math.min(1,left*2)));
+        }
         for(var g:game.scene.groups){
             var f=g.fixture;
             if(f!=null&&f.action.equals("tap")&&g.progress>.01&&!blocked(game.scene,f.supply))
@@ -28,11 +33,12 @@ final class Water {
         }
         if(!flow.isEmpty()&&time>=nextSound){
             for(var m:game.scene.markers)if(m.type().equals("emitter")&&flow.containsKey(m.get("id",""))){
-                double d=m.pos().distanceTo(new net.minecraft.world.phys.Vec3(game.x,game.heightEye,game.z));
+                boolean flushing=flushes.containsKey(m.get("id",""));
+                double d=m.world().distanceTo(new net.minecraft.world.phys.Vec3(game.x,game.heightEye,game.z));
                 if(d<6)Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
-                    flush>0?SoundEvents.GENERIC_SPLASH:SoundEvents.AMBIENT_UNDERWATER_EXIT,flush>0?.76f:1.55f,(float)(.45*(1-d/6))));
+                    flushing?SoundEvents.GENERIC_SPLASH:SoundEvents.AMBIENT_UNDERWATER_EXIT,flushing?.76f:1.55f,(float)(.45*(1-d/6))));
             }
-            nextSound=time+(flush>0?1.2:.81);
+            nextSound=time+(!flushes.isEmpty()?1.2:.81);
         }
     }
     void draw(Scene scene,Matrix4f view,Matrix4f proj){

@@ -158,7 +158,7 @@ public class Engine {
             g.drawString(font,route==VAN?"Сложность":route==WORKSHOP?"Настройки":"СЕВЕРНАЯ-12",0,0,0xfffff1df,false);
             g.pose().popPose();
             g.fill(left,top+41,left+32,top+43,GOLD);
-            if(height>242)g.drawString(font,failed?"Не удалось загрузить сцену меню":film==null?"Загрузка станции…":"BD ENGINE   /   2.8.1",left,height-19,0xffa5b4bb,false);
+            if(height>242)g.drawString(font,failed?"Не удалось загрузить сцену меню":film==null?"Загрузка станции…":"BD ENGINE   /   2.8.2",left,height-19,0xffa5b4bb,false);
             super.render(g,mx,my,partial);
         }
     }

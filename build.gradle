@@ -3,7 +3,7 @@ buildscript {
  dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:6.0.54' }
 }
 apply plugin: 'net.minecraftforge.gradle'
-version = '2.8.1'
+version = '2.8.2'
 group = 'bdengine'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 minecraft {

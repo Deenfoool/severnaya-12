@@ -45,6 +45,7 @@ final class Scene implements AutoCloseable {
     final Map<Part,String> papers=new IdentityHashMap<>();
     final Map<Part,String> originals=new IdentityHashMap<>();
     String reading;
+    Part readingPart;
     int bindings;
     String document(Vec3 eye,Vec3 dir){
         String key=distance<=2.25?reading:null;
@@ -121,6 +122,9 @@ final class Scene implements AutoCloseable {
         Vec3 axis;
         double y;
         Fixture fixture;
+        String uuid="";
+        String stateKey(){return uuid.isBlank()?id:"fixture."+uuid;}
+        boolean persistent(){return !stateKey().isBlank()&&(fixture==null||!fixture.action.equals("flush"));}
         Matrix4f motion;
         Matrix4f model(){
             if(fixture!=null)return fixture.model(progress);
@@ -257,10 +261,12 @@ final class Scene implements AutoCloseable {
             if(type.equals("spawn")){mark.number("yaw",90);spawn=mark;}
             return;
         }
-        if(flag(n,"isCollection")){
-            String switchId=null;
+        if(flag(n,"isCollection")||flag(n,"isBlockDisplay")||flag(n,"isItemDisplay")){
             var fixture=Fixture.bind(n,props,m);
             if(fixture!=null){group=fixture;groups.add(group);}
+        }
+        if(flag(n,"isCollection")){
+            String switchId=null;
             if(type.equals("actuator")){
                 var drive=new Marker(string(n,"name",type),type,transform(m,0,0,0),props,m,group);
                 field.register(drive);
@@ -452,7 +458,7 @@ final class Scene implements AutoCloseable {
     }
     Group aim(Vec3 eye,Vec3 dir,double range){
         double reach=range;range=Math.max(2.25,range);
-        reading=null;aimed=null;surface=null;double best=range*range;Group hit=null;
+        readingPart=null;reading=null;aimed=null;surface=null;double best=range*range;Group hit=null;
         for(Group g:groups){
             Vec3 from=g.local(eye,g.progress),to=g.local(eye.add(dir.scale(range)),g.progress);
             var bounds=new AABB(from,to).inflate(.001);
@@ -460,8 +466,8 @@ final class Scene implements AutoCloseable {
                 if(!part.box.intersects(bounds))continue;
                 var p=part.box.clip(from,to);
                 if(p.isPresent()&&p.get().distanceToSqr(from)<best){
-                    best=p.get().distanceToSqr(from);hit=g;aimed=items.get(part);reading=papers.get(part);
-                    surface=g==building&&Math.abs(p.get().y-part.box.maxY)<.0001&&dir.y<0?p.get():null;
+                    best=p.get().distanceToSqr(from);hit=g;aimed=items.get(part);reading=papers.get(part);readingPart=reading==null?null:part;
+                    surface=(g==building||g.fixture!=null&&g.fixture.action.equals("desk"))&&Math.abs(p.get().y-part.box.maxY)<.0001&&dir.y<0?p.get():null;
                 }
             }
         }
