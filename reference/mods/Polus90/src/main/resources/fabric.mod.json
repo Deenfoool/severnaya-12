@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"polus90","version":"3.2.0","environment":"client","name":"Северная-12 · ПОЛЮС-90","entrypoints":{"client":["dev.deenfoool.polus90.Polus"]},"depends":{"minecraft":"1.21.1","java":">=21","fabricloader":">=0.16.5","fabric-api":"*","mcef":"2.1.6-1.21.1"}}

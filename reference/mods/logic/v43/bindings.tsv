@@ -1,0 +1,14 @@
+id	uuid	label	channel
+arrival	36c9d470-c94b-428c-958d-ce6a2e2ff14a	Высадка • в сторону крыльца	
+door_entrance	1dc4972f-0da2-4824-a063-947def11d66a	09 — Главный вход	
+anim_4b4c2f1299094b	4b4c2f12-9909-4b0b-99e9-fc3db78f71a6	Вентиль	heatingValve
+gen_v_read	be262aeb-abce-4a35-93b9-ba9379b78c52	Проверка шкалы	generatorVoltage
+fuel_volume_read	cdd03a3a-2678-4515-88bb-3482a633d792	Отпущено топлива	fuelLitres
+therm_0	3a583bac-cf53-41f7-a22b-7a7b4460f734	Снять показания	airC
+obs_039	cae80bef-8ead-4074-a0cd-6b30dfe03f47	pressure_hpa	obs_039
+wind	b1a3a7d7-ec3e-43ae-bbd4-9b0990d164f4	Проверка ветромера	windSpeed
+wind_direction	08567b22-1046-4567-a7bb-d0dd894efd12	Направление ветра	windFrom
+watch_0	e6b1d692-bf34-4236-9891-94d121361c68	НЕЧТО • точка 01	
+shelter02_door	d45596fb-d6b0-5bec-a330-eacdb4f06d13	Убежище • вход	
+broken_sled	bd3394b8-d51e-51b3-8790-a4bf44c825c0	custom:s12_43_sled[display=none]	
+field_diary_86	7a999c5d-1b98-5ea0-8773-8f1fd378369c	custom:s12_43_diary[display=none]	
