@@ -89,7 +89,7 @@ final class Carry {
         if(held==null)return;
         arm=new Group();object=new Group();
         object.parts.addAll(held.parts);
-        glove(held.flashlight());
+        if(held.radio())radioGlove();else glove(held.flashlight());
         scene.bake(arm);scene.bake(object);
     }
     void update(double dt,double dx,double dy,double travel){
@@ -156,8 +156,7 @@ final class Carry {
         Lighting.matrix(shader,"vp",new Matrix4f().perspective(1.22f,proj.m11()/proj.m00(),.01f,12).mul(view));
         render(shader,arm,hand);
         if(held.radio()){
-            var grip=new Matrix4f(hand).translate(-.034f,.064f,-.015f).rotateY(2.84f).rotateX(-.11f).scale(.82f);
-            render(shader,object,held.center(grip));
+            render(shader,object,radioPose(hand));
         }else if(!held.flashlight()){
             float scale=(float)(Math.min(1.5,.205/Math.max(.001,held.size()))*(1+.26*zoom));
             var m=new Matrix4f(hand).translate(-.037f,(float)(.052+held.bounds.getYsize()*scale*.5+.004*zoom),-.012f)
@@ -165,6 +164,26 @@ final class Carry {
             render(shader,object,held.center(m));
         }
         glUniform1i(mode,0);
+    }
+    private Matrix4f radioPose(Matrix4f hand){
+        return new Matrix4f(hand).translate(-.004f,-.055f,.006f).rotateY((float)Math.PI).scale(.84f);
+    }
+    void drawLeftRadio(int shader,Matrix4f view,Matrix4f proj,double lift){
+        if(object==null){
+            held=scene.library.get(Radio.ID);
+            arm=new Group();object=new Group();object.parts.addAll(held.parts);
+            radioGlove();scene.bake(arm);scene.bake(object);
+        }
+        var right=scene.hand;
+        float bob=(float)(.006*right.stride*Math.sin(right.phase));
+        var hand=new Matrix4f(view).invert().translate(-.18f,(float)(-.15-.38*(1-MenuFilm.smooth(lift)))+bob,-.48f)
+            .rotateY((float)(-.22+right.lagX)).rotateZ(.12f).scale(-1,1,1);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glUniform1i(glGetUniformLocation(shader,"carry"),1);
+        Lighting.matrix(shader,"vp",new Matrix4f().perspective(1.22f,proj.m11()/proj.m00(),.01f,12).mul(view));
+        render(shader,arm,hand);
+        render(shader,object,radioPose(hand));
+        glUniform1i(glGetUniformLocation(shader,"carry"),0);
     }
     void render(int shader,Group g,Matrix4f m){
         if(g.mesh==null)return;
@@ -196,6 +215,17 @@ final class Carry {
         }
     }
     void ring(int mat,double z,double end,double r,double r2){tube(mat,z,end,r,r2,0,0,0,0,16);}
+    void radioGlove(){
+        tube(130,.075,.36,.059,.093,.027,-.04,.138,-.24,12);
+        tube(131,.045,.089,.054,.064,.019,-.026,.038,-.055,12);
+        box(133,.032,-.011,.014,.044,.092,.057,-.09);
+        for(int i=0;i<4;i++){
+            double y=.02-i*.021;
+            box(134,.013,y,.027,.054,.018,.022,.035*i);
+            box(133,-.017,y,.022,.025,.016,.026,.08);
+        }
+        box(134,.029,.036,.007,.026,.050,.031,-.28);
+    }
     void glove(boolean torch){
         tube(130,.066,.36,.069,.112,.032,-.062,.137,-.28,12);
         tube(131,.048,.095,.063,.079,.025,-.054,.046,-.083,12);

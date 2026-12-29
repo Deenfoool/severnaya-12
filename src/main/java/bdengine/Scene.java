@@ -29,6 +29,8 @@ final class Scene implements AutoCloseable {
     final Weather weather=new Weather();
     RecorderView strip;
     final Machinery machinery=new Machinery(this);
+    final Carry leftRadio=new Carry(this);
+    double radioLift;
     final Radio radio=new Radio();
     final FieldBook field=new FieldBook();
     final TabletRig tablet=new TabletRig(this);
@@ -192,6 +194,7 @@ final class Scene implements AutoCloseable {
             if(intro==null)fit=new SurfaceFit();
             walk(root,IDENTITY,building,null,0,"main",true,null);
         }
+        if(intro==null)Radio.install(this);
         if(fit!=null){fit.apply(this);fit=null;}
         for(Group g:groups)for(Part part:g.parts){
             var item=items.get(part);
@@ -285,7 +288,6 @@ final class Scene implements AutoCloseable {
             if(intro==null){
                 switch(string(n,"name","")){
                     case "07 • Трубопроводы • расходный бак" -> groups.add(machinery.pump(m));
-                    case "09 • Связь и печать" -> Radio.install(this,m);
                     case "04 • Самописцы • давление и температура" -> {
                         for(int i=0;i<2;i++)machinery.bodies[i]=new RecorderBody(this,m,i);
                         Machinery.box(building,m,"gray_concrete",0,2.378,-.111,2.628,.076,.058);
@@ -617,7 +619,7 @@ final class Scene implements AutoCloseable {
     }
     public void close(){
         if(strip!=null)strip.close();
-        paper.close();water.close();hand.close();labels.close();tablet.close();pc.close();
+        paper.close();water.close();hand.close();leftRadio.close();labels.close();tablet.close();pc.close();
         if(lighting!=null)lighting.close();
         for(Group g:groups){if(g.mesh!=null)g.mesh.close();if(g.outline!=null)g.outline.close();}
     }

@@ -20,12 +20,9 @@ final class Radio {
     String status(){
         return on?String.format(Locale.ROOT,"Канал %02d   %.3f МГц",channel+1,151.0+.025*channel):"Рация выключена";
     }
-    static void install(Scene scene,double[] desk){
-        var group=scene.building;
-        int first=group.parts.size();
-        double[] m=desk.clone();
-        var origin=LevelData.transform(desk,.206,.864,-.775);
-        m[3]=origin.x;m[7]=origin.y;m[11]=origin.z;
+    static void install(Scene scene){
+        var group=new Scene.Group();
+        double[] m=BdeReader.IDENTITY;
         box(group,m,"black_concrete",0,.086,0,.082,.171,.048);
         box(group,m,"gray_concrete",0,.105,-.023,.074,.118,.008);
         box(group,m,"green_terracotta",0,.029,0,.084,.056,.05);
@@ -38,9 +35,11 @@ final class Radio {
         for(int i=0;i<8;i++)box(group,m,"black_concrete",0,.087+.008*i,-.028,.058,.004,.004);
         box(group,m,"orange_terracotta",-.042,.109,0,.008,.045,.022);
         box(group,m,"red_concrete",-.024,.155,-.028,.007,.006,.003);
-        box(group,m,"smooth_sandstone",.01,.155,-.028,.035,.006,.003);
+        box(group,m,"iron_block",.01,.155,-.028,.035,.006,.003);
         box(group,m,"gray_concrete",0,.114,.029,.023,.095,.013);
         var item=new Scene.Item(ID,"Переносная рация",0,0,List.of());
-        for(int i=first;i<group.parts.size();i++)scene.items.put(group.parts.get(i),item);
+        var model=new Carry.Model(item);
+        group.parts.forEach(model::add);
+        scene.library.put(ID,model);
     }
 }

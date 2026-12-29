@@ -125,6 +125,9 @@ final class Expedition extends Screen {
         }
         return true;
     }
+    void grantRadio(){
+        if(!placed.containsKey(Radio.ID))inventory.putIfAbsent(Radio.ID,scene.library.get(Radio.ID).item.name());
+    }
     void applyLayout(Scene next,String id,boolean light){
         var removed=new HashSet<>(inventory.keySet());
         removed.addAll(placed.keySet());
@@ -238,6 +241,7 @@ final class Expedition extends Screen {
         select(Integer.parseInt(p.getProperty("slot","0")));
         placed.clear();
         for(String key:p.stringPropertyNames())if(key.startsWith("placed."))placed.put(key.substring(7),Carry.Spot.decode(p.getProperty(key)));
+        grantRadio();
         boolean light=Boolean.parseBoolean(p.getProperty("torch"));
         String id=p.getProperty("held",light?inventory.entrySet().stream().filter(e->e.getValue().equals("Ручной фонарь")).map(Map.Entry::getKey).findFirst().orElse(""):"");
         applyLayout(scene,id,light);
@@ -264,6 +268,7 @@ final class Expedition extends Screen {
     void menu(){minecraft.setScreen(new Engine.Home());}
     void notice(String text){info=text;until=System.nanoTime()+4_000_000_000L;}
     void spawn(){
+        grantRadio();
         if(scene.spawn!=null){
             x=scene.spawn.pos().x;z=scene.spawn.pos().z;
             yaw=Math.toRadians(scene.spawn.number("yaw","-X".equals(scene.spawn.get("direction",""))?-90:90));pitch=0;
@@ -861,6 +866,8 @@ final class Expedition extends Screen {
         }
         refresh();
         if(!paused&&!bag)update(dt);
+        boolean talking=day()==1&&shift.busy()&&inventory.containsKey(Radio.ID);
+        scene.radioLift=Math.max(0,Math.min(1,scene.radioLift+(talking?1:-1)*dt*3.6));
         windAudio.station(this,dt);
         g.fill(0,0,width,height,0xff071322);g.flush();
         Matrix4f view=new Matrix4f().rotateX((float)-pitch).rotateY((float)yaw).translate((float)-x,(float)-heightEye,(float)-z);

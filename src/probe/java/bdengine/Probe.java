@@ -101,6 +101,12 @@ public class Probe {
                 plantMeters++;
             }
             if(plantMeters!=18)throw new IOException("Generator meters "+plantMeters);
+            if(!game.inventory.containsKey(Radio.ID)||scene.items.values().stream().anyMatch(i->i.id().equals(Radio.ID)))throw new IOException("arrival radio");
+            var torch=scene.library.values().stream().filter(Carry.Model::flashlight).findFirst().orElseThrow();
+            scene.hand.equip(torch.item.id());scene.hand.update(1,0,0,0);scene.torch=true;scene.radioLift=1;
+            eye=2.49f;shot(scene,"radio-call",10.05,3.12,Math.PI/2,-.08);
+            if(!scene.torch||scene.hand.held!=torch)throw new IOException("radio interrupted torch");
+            scene.radioLift=0;scene.hand.equip("");
             scene.time(36630);
             eye=3.057f;shot(scene,"radio-clock",20.64,2.25,0,0);
             eye=3.428f;shot(scene,"shift-clock",9.665,8.15,Math.PI,0);
