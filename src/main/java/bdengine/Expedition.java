@@ -119,6 +119,7 @@ final class Expedition extends Screen {
             else if(hand.held!=null&&hand.held.radio()){
                 if(scene.radio.on){
                     scene.radio.channel=Math.floorMod(scene.radio.channel+(int)Math.signum(delta),16);
+                    voice.channelChanged((int)day(),scene.radio.channel);
                     notice(scene.radio.status());
                 }
             }else if(hand.inspect)hand.spin+=delta*.27;
@@ -178,6 +179,7 @@ final class Expedition extends Screen {
     private boolean transmitting,waitHeld;
     final DutyBook duties=new DutyBook();
     private int shownMinute=-1,shownRevision=-1,shownCount=-1;
+    final AndreyVoice voice=new AndreyVoice();
     final DayOne shift=new DayOne();
     Difficulty mode;
     Scene scene;
@@ -212,7 +214,7 @@ final class Expedition extends Screen {
         try{
             Files.createDirectories(folder());
             Properties p=new Properties();
-            shift.save(p);dispatch.save(p);duties.save(p);
+            voice.save(p);shift.save(p);dispatch.save(p);duties.save(p);
             p.setProperty("slot",Integer.toString(selected));scene.machinery.diesel.save(p);scene.radio.save(p);scene.weather.save(p);scene.field.save(p);p.setProperty("clockStart",startDate.toString());p.setProperty("elapsed",Double.toString(seconds));
             p.setProperty("tablet",Boolean.toString(scene.tablet.visible()));
             p.setProperty("mode",mode.name());p.setProperty("camera",flight?homeX+" "+homeZ+" "+homeYaw+" "+homePitch:x+" "+z+" "+yaw+" "+pitch);
@@ -237,7 +239,7 @@ final class Expedition extends Screen {
         var p=new Properties();
         try(var in=Files.newInputStream(file)){p.load(in);}
         for(int i=0;p.containsKey("item."+i);i++)inventory.put(p.getProperty("item."+i),p.getProperty("label."+i,"Предмет"));
-        shift.load(p);dispatch.load(p);duties.load(p);
+        voice.load(p);shift.load(p);dispatch.load(p);duties.load(p);
         select(Integer.parseInt(p.getProperty("slot","0")));
         placed.clear();
         for(String key:p.stringPropertyNames())if(key.startsWith("placed."))placed.put(key.substring(7),Carry.Spot.decode(p.getProperty(key)));
@@ -649,6 +651,7 @@ final class Expedition extends Screen {
                 if(!scene.radio.on||scene.radio.channel!=0)notice("Включите рацию и выберите канал 01");
                 else{
                     var sheet=sheet(Dispatch.period(stationMinute()%1440));
+                    voice.transmission((int)day());
                     notice(dispatch.submit(sheet,sheet.data(),true,stationMinute()));
                     save();
                 }
@@ -781,7 +784,10 @@ final class Expedition extends Screen {
         if(scene.tablet.visible()&&!scene.tablet.turning()&&duties.page<DutyBook.PAGES&&
             (shownMinute!=stationMinute()||shownRevision!=dispatch.revision||shownCount!=scene.field.count()))
             displayPage(0);
-        if(day()==1&&!scene.tablet.drawing()&&!scene.paper.drawing())firstShift(dt);
+        if(!scene.tablet.drawing()&&!scene.paper.drawing()){
+            if(day()==1){firstShift(dt);voice.play(shift.cue());}
+            else voice.laterDay(this,dt);
+        }
         if(System.nanoTime()-saved>10_000_000_000L)save();
     }
     int stationMinute(){return 196+(int)(seconds/60);}
@@ -836,6 +842,7 @@ final class Expedition extends Screen {
     CompletableFuture<Intro> opening;
     Intro movie;
     private void endMovie(){
+        voice.play("");
         if(movie!=null)movie.close();
         movie=null;opening=null;
     }
@@ -866,7 +873,7 @@ final class Expedition extends Screen {
         }
         refresh();
         if(!paused&&!bag)update(dt);
-        boolean talking=day()==1&&shift.busy()&&inventory.containsKey(Radio.ID);
+        boolean talking=(day()==1?shift.busy():voice.current.startsWith("D02_01")||voice.current.startsWith("D03_01")||voice.current.startsWith("D02_06")||voice.current.startsWith("D03_02")||voice.current.startsWith("GEN_RAD"))&&inventory.containsKey(Radio.ID);
         scene.radioLift=Math.max(0,Math.min(1,scene.radioLift+(talking?1:-1)*dt*3.6));
         windAudio.station(this,dt);
         g.fill(0,0,width,height,0xff071322);g.flush();
@@ -982,6 +989,8 @@ final class Expedition extends Screen {
         if(!paused&&day()==1&&!scene.tablet.drawing()&&shift.busy()){
             int bottom=height-(scene.hand.held!=null&&scene.hand.held.radio()?96:76);
             Subtitles.draw(g,shift.choosing()?shift.prompt():shift.text(),width,bottom);
+        }else if(!paused&&day()>1&&!voice.current.isEmpty()){
+            Subtitles.draw(g,"Андрей  ·  "+AndreyVoice.lines.get(voice.current).text(),width,height-76);
         }
     }
 }

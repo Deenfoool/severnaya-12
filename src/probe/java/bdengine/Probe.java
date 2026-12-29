@@ -74,6 +74,17 @@ public class Probe {
             var scene=game.scene=game.loading.join();game.active=true;game.spawn();
             PlantTest.main(new String[0]);
             DispatchTest.main(new String[0]);
+            var voices=mc.getSoundManager();
+            for(String cue:AndreyVoice.lines.keySet()){
+                var key=Expedition.click("andrey."+cue.toLowerCase(java.util.Locale.ROOT)).getLocation();
+                if(voices.getSoundEvent(key)==null)throw new IOException("Missing voice "+cue);
+            }
+            for(String cue:java.util.List.of("INTRO_A_001","D01_01_A_002","D02_01_A_001","D03_01_A_001")){
+                game.voice.play(cue);
+                if(!voices.isActive(game.voice.sound))throw new IOException("Inactive voice "+cue);
+            }
+            game.voice.play("");
+            System.out.println("Andrey voice OK "+AndreyVoice.lines.size());
             DayOneTest.main(new String[0]);
             DutyTest.main(new String[0]);
             WeatherTest.main(new String[0]);

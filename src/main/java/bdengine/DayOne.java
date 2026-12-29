@@ -19,9 +19,10 @@ final class DayOne {
     private static final double[] times={10,13,15,17,23,27,30,32,37,40,44,45,48.33};
     private static final String[] intro={"DRV_001","DRV_002","A_001","DRV_003","DRV_004","DRV_005",
         "A_002","DRV_006","DRV_007","DRV_008","A_003","DRV_009"};
-    static String intro(double seconds){
+    static String intro(double seconds){String id=introId(seconds);return id.isEmpty()?"":line(id);}
+    static String introId(double seconds){
         for(int i=0;i<intro.length;i++)
-            if(seconds>=times[i]&&seconds<times[i+1])return line("INTRO_"+intro[i]);
+            if(seconds>=times[i]&&seconds<times[i+1])return "INTRO_"+intro[i];
         return "";
     }
     private static String line(String id){
@@ -38,6 +39,7 @@ final class DayOne {
             "D01_0"+part+"_"+code.charAt(0)+"_00"+code.charAt(1));
     }
     boolean choosing(){return !queue.isEmpty()&&queue.peek().startsWith("?");}
+    String cue(){return queue.isEmpty()?"":queue.peek();}
     boolean busy(){return !queue.isEmpty();}
     String text(){return busy()&&!choosing()?line(queue.peek()):"";}
     private String[] options(){
@@ -91,7 +93,7 @@ final class DayOne {
             elapsed+=dt;
             if(choosing()){
                 if(elapsed>=12)answer();
-            }else if(elapsed>=Math.max(1.9,.45+text().length()/15.)){
+            }else if(elapsed>=Math.max(AndreyVoice.duration(cue())+.18,Math.max(1.9,.45+text().length()/15.))){
                 String finished=queue.remove();
                 if(finished.startsWith("D01_"))done.add(finished);
                 elapsed=0;

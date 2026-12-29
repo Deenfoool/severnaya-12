@@ -83,6 +83,7 @@ final class Intro implements AutoCloseable {
         int lid=(int)Math.ceil(h*.5*f[14]);
         if(lid>0){gui.fill(0,0,w,lid,0xff000000);gui.fill(0,h-lid,w,h,0xff000000);}
         if(frame<fps*4)gui.drawCenteredString(mc.font,"Пробел   /   Пропустить",w/2,h-21,0xffaab7bf);
+        game.voice.play(DayOne.introId(frame/fps));
         Subtitles.draw(gui,DayOne.intro(frame/fps),w,h-24);
         long now=System.nanoTime();
         if(last!=0 && mc.isWindowActive())frame+=Math.min(.1,(now-last)*1e-9)*fps;
