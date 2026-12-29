@@ -101,6 +101,7 @@ final class Expedition extends Screen {
         bag=false;capture(true);save();
     }
     public boolean mouseScrolled(double x,double y,double delta){
+        if(recorder!=null){recorder.zoom((int)Math.signum(delta));return true;}
         if(active&&scene.paper.active()){scene.paper.scroll(delta);return true;}
         if(active&&scene.pc.active()){scene.pc.wheel(delta);return true;}
         if(bag)select(selected-(int)Math.signum(delta));
@@ -306,6 +307,10 @@ final class Expedition extends Screen {
                 diesel.use(75);
                 notice(diesel.transfer?"Перекачка начата":"Насос остановлен");save();
             }else if(target instanceof Machinery.Drive d){
+                if(d.recorder()){
+                    if(reload==null){board(false);recorder=new RecorderView(this,d);}
+                    return;
+                }
                 scene.machinery.diesel.use(d.number);
                 notice(d.name+"   "+scene.machinery.diesel.status());save();
             }else if(target.fixture!=null)target.fixture.use(this);else target.open=!target.open;
@@ -379,6 +384,7 @@ final class Expedition extends Screen {
         }
     }
     public boolean keyReleased(int key,int scan,int mods){
+        if(key==GLFW_KEY_G)penHeld=false;
         if(key>=GLFW_KEY_1&&key<=GLFW_KEY_6)slotHeld=false;
         if(key==GLFW_KEY_B)bHeld=false;
         if(active&&scene.pc.active())scene.pc.key(key,false,mods);
@@ -390,6 +396,8 @@ final class Expedition extends Screen {
         if(key==GLFW_KEY_E)useHeld=false;
         return super.keyReleased(key,scan,mods);
     }
+    RecorderView recorder;
+    boolean penHeld;
     String document;
     FieldBook.Reading measurement;
     boolean bHeld,slotHeld;
@@ -446,6 +454,11 @@ final class Expedition extends Screen {
         return super.mouseReleased(a,b,button);
     }
     public boolean keyPressed(int key,int scan,int mods){
+        if(recorder!=null&&!paused){
+            if(key!=GLFW_KEY_E||!useHeld)recorder.key(this,key);
+            if(key==GLFW_KEY_E)useHeld=true;
+            return true;
+        }
         if(active&&scene.pc.active()){
             if(key==GLFW_KEY_ESCAPE)scene.pc.leave(this);
             else scene.pc.key(key,true,mods);
@@ -490,6 +503,26 @@ final class Expedition extends Screen {
         }
         if(!active){if(key==GLFW_KEY_SPACE||key==GLFW_KEY_ENTER)skip=true;return true;}
         if(paused){if(key==GLFW_KEY_ENTER)menu();return true;}
+        if(!scene.hand.placing&&target instanceof Machinery.Drive d&&d.recorder()){
+            var log=scene.weather.log;
+            int ch=d.channel();
+            if(key==GLFW_KEY_E){
+                if(!useHeld&&reload==null){useHeld=true;board(false);recorder=new RecorderView(this,d);}
+                return true;
+            }
+            if(key==GLFW_KEY_R){
+                if(!actionHeld){actionHeld=true;log.open[ch]=!log.open[ch];save();}
+                return true;
+            }
+            if(key==GLFW_KEY_G){
+                if(!penHeld){
+                    penHeld=true;
+                    if(!log.open[ch])notice("Сначала откройте крышку");
+                    else{log.lifted[ch]=!log.lifted[ch];save();}
+                }
+                return true;
+            }
+        }
         if(key==GLFW_KEY_B){
             if(!bHeld){bHeld=true;board(!scene.tablet.visible());}
             return true;
@@ -530,6 +563,7 @@ final class Expedition extends Screen {
         return true;
     }
     public boolean mouseClicked(double a,double b,int button){
+        if(recorder!=null){if(button==1)recorder=null;return true;}
         if(!active||paused||rest.active())return true;
         if(scene.paper.active()){if(button==1)scene.paper.hide();else scene.paper.scroll(-1);return true;}
         if(scene.pc.active()){
@@ -563,7 +597,7 @@ final class Expedition extends Screen {
         if(!minecraft.isWindowActive()){
             rest.waitKey(false);
             if(scene.pc.active()){scene.pc.leave(this);scene.pc.progress=0;}
-            paused=true;capture(false);return;
+            recorder=null;paused=true;capture(false);return;
         }
         seconds+=dt;scene.time(gameTime().toLocalTime().toSecondOfDay()+seconds%1);scene.weather.update(scene.field,seconds,dt,day());
         scene.machinery.update(seconds,dt,scene.weather);
@@ -575,6 +609,11 @@ final class Expedition extends Screen {
         }
         capture(true);
         double ox=mx[0],oy=my[0];glfwGetCursorPos(win(),mx,my);
+        if(recorder!=null){
+            advanceWorld(dt);
+            if(System.nanoTime()-saved>10_000_000_000L)save();
+            return;
+        }
         double sensitivity=.0006+.004*minecraft.options.sensitivity().get();
         if(scene.hand.inspect&&scene.hand.held.binocular())sensitivity/=4;
         if(rest.active()){
@@ -668,6 +707,7 @@ final class Expedition extends Screen {
             g.drawCenteredString(font,"Esc    Встать",width/2,height-15,0xffcee0ea);
             return;
         }
+        if(!paused&&recorder!=null){recorder.draw(this,g);return;}
         if(!paused&&rest.active()){rest.overlay(this,g);return;}
         if(!paused&&scene.paper.drawing()){
             g.drawCenteredString(font,"Колесо   Листать     Esc   Убрать",width/2,height-18,0xffeee6d4);return;
@@ -703,6 +743,13 @@ final class Expedition extends Screen {
             g.drawCenteredString(font,"Enter   /   Сохранить и выйти в меню",width/2,height/2+20,0xffdce7ed);
         }else if(scene.hand.placing){
             g.drawCenteredString(font,scene.hand.valid?"ЛКМ   Поставить     Колесо   Поворот     ПКМ   Отмена":"Найдите свободное место     ПКМ   Отмена",width/2,height-54,scene.hand.valid?0xff84e6bb:0xffffb192);
+        }else if(target instanceof Machinery.Drive drive&&drive.recorder()){
+            int ch=drive.channel();
+            var log=scene.weather.log;
+            String cover=log.open[ch]?"Закрыть":"Открыть";
+            String pen=log.lifted[ch]?"Опустить перо":"Поднять перо";
+            g.drawCenteredString(font,RecorderLog.TITLE[ch]+"   E  Лента    R  "+cover+" крышку",width/2,height-65,Engine.GOLD);
+            g.drawCenteredString(font,log.open[ch]?"G  "+pen:log.lifted[ch]?"Перо поднято":"Идёт запись",width/2,height-53,0xffeee6d4);
         }else if(document!=null){
             String hint="E / R    Читать"+(scene.aimed!=null?"     ПКМ   Взять":"");
             int half=font.width(hint)/2+9;

@@ -7,11 +7,15 @@ import bdengine.LevelData.Marker;
 
 /** Applies atmospheric measurements to the instrument meshes and field book. */
 final class Weather extends Atmosphere {
+    final RecorderLog log=new RecorderLog();
+    @Override void save(Properties p){super.save(p);log.save(p);}
+    @Override void restore(Properties p){super.restore(p);log.load(p);}
     private final Map<String,Double> values=new HashMap<>();
     private final List<Drive> drives=new ArrayList<>();
 
     void update(FieldBook field,double t,double dt,long today){
         advance(t,dt,today);
+        record(log,t,dt);
         double rh=humidity,air=temperature;
         values.put("obs_025",direction);values.put("windFrom",direction);
         values.put("obs_032",speed);values.put("windSpeed",speed);

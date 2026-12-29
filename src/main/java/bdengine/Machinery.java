@@ -35,7 +35,11 @@ final class Machinery {
             basis.determineProperties();
             inverse=new Matrix4f(basis).invert();
         }
+        boolean recorder(){return number<0;}
+        boolean drum(){return number==-56||number==-59;}
+        int channel(){return number<=-59?1:0;}
         boolean interactive(){
+            if(recorder())return true;
             int n=number;
             return n==13||n==14||n>=19&&n<=21||n==23||n==76||n>=31&&n<=60&&(n-25)%12>=6;
         }
@@ -44,11 +48,15 @@ final class Machinery {
             return new Vec3(v.x,v.y,v.z);
         }
         void move(double target,double dt){
-            boolean spin=number==9||number==15||number==-56||number==-59;
+            boolean spin=number==9||number==15||recorder()&&!glass;
             value+=dt==0||spin?target-value:(target-value)*(-Math.expm1(-dt*(button?28:7)));
             float a=(float)(amount*value);
             motion.set(basis);
-            if(number==75)motion.scale(1,(float)Math.max(.001,value),1);
+            if(number==-57||number==-60){
+                // Local pivot is 29 mm above the chart centre. Keep the nib on the paper.
+                float dy=(float)(-.029+.37*(target-.5));
+                motion.translate((float)(Math.sqrt(.489*.489-dy*dy)-.489),0,0).rotateZ((float)-Math.asin(dy/.489));
+            }else if(number==75)motion.scale(1,(float)Math.max(.001,value),1);
             else if(button)motion.translate(0,0,a);
             else switch(axis){
                 case "x" -> motion.rotateX(a);
@@ -81,13 +89,16 @@ final class Machinery {
         diesel.tick(dt);
         for(Drive d:drives){
             double v=switch(d.number){
-                case -58,-61 -> 0;
-                case -56,-59 -> (seconds%86400)/86400;
-                case -57 -> (w.pressure-1007)/22;
-                case -60 -> (w.temperature+25)/12;
+                case -58,-61 -> w.log.open[d.channel()]?1:0;
+                case -56,-59 -> ((seconds+11760)%86400)/86400;
+                case -57,-60 -> RecorderLog.scale(d.channel(),w.log.live[d.channel()]);
                 default -> diesel.position(d.number);
             };
             d.move(v,dt);
+            if((d.number==-57||d.number==-60)&&w.log.lifted[d.channel()]){
+                d.motion.translateLocal(-.021f*d.basis.m20(),-.021f*d.basis.m21(),-.021f*d.basis.m22());
+                d.motion.invert(d.back);
+            }
         }
     }
     // Local dimensions in metres. Geometry follows the BDE desk or recorder in the editor.
@@ -95,6 +106,30 @@ final class Machinery {
         Vec3[] p=new Vec3[8];
         for(int i=0;i<8;i++)p[i]=LevelData.transform(m,x+((i&4)-2)*w/4,y+((i&2)-1)*h/2,z+((i&1)-.5)*depth);
         group.parts.add(new Scene.Part(Carry.bounds(p),"minecraft:block/"+paint,-1,p,"main",false,null,null));
+    }
+    static void mechanism(Drive d,double[] m){
+        if(!d.drum()){
+            box(d,m,"cut_copper",-.227,0,-.004,.455,.014,.013);
+            box(d,m,"iron_block",-.458,0,-.004,.064,.008,.009);
+            box(d,m,d.channel()==0?"red_concrete":"blue_concrete",-.487,0,.001,.012,.008,.012);
+            box(d,m,"black_concrete",.041,0,-.005,.087,.021,.024);
+            box(d,m,"gold_block",0,0,-.022,.03,.03,.012);
+            return;
+        }
+        // Continuous 40-sided writing surface with retaining rings and a winding key.
+        for(int i=0;i<40;i++){
+            double a=2*Math.PI*i/40,s=Math.sin(a),c=Math.cos(a);
+            double[] frame=m.clone();
+            for(int j=0;j<12;j+=4){
+                frame[j]=m[j]*c-m[j+2]*s;
+                frame[j+2]=m[j]*s+m[j+2]*c;
+            }
+            box(d,frame,"smooth_sandstone",0,-.011,-.19,.0306,.407,.008);
+            for(double y:new double[]{-.226,.204})
+                box(d,frame,"gray_concrete",0,y,-.101,.0318,.026,.200);
+        }
+        box(d,m,"iron_block",0,.234,0,.044,.036,.044);
+        box(d,m,"cut_copper",0,.259,0,.112,.018,.024);
     }
     static void recorders(Scene.Group group,double[] m){
         for(double x:new double[]{-.649,.649}){

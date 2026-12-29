@@ -74,9 +74,11 @@ public class Probe {
             var scene=game.scene=game.loading.join();game.active=true;game.spawn();
             PlantTest.main(new String[0]);
             WeatherTest.main(new String[0]);
+            RecorderTest.main(new String[0]);
+            if(scene.machinery.drives.stream().filter(Machinery.Drive::recorder).count()!=6)throw new IOException("Recorder drives");
             if(!scene.library.containsKey(Radio.ID))throw new IOException("Missing VHF on observation desk");
             if(scene.machinery.drives.stream().filter(d->d.glass).count()!=2)throw new IOException("Recorder panes");
-            if(scene.machinery.drives.stream().filter(Machinery.Drive::interactive).count()!=25)
+            if(scene.machinery.drives.stream().filter(d->!d.recorder()&&d.interactive()).count()!=25)
                 throw new IOException("Generator controls");
             if(scene.groups.stream().noneMatch(g->g instanceof Machinery.Pump))throw new IOException("Fuel transfer");
             var weather=scene.weather;

@@ -67,6 +67,20 @@ class Atmosphere {
             wind<1?"Штиль":cloud>.55?"Пасмурно":"Ясно";
     }
 
+    void record(RecorderLog log,double t,double dt){
+        // Sleep can cross HH:mm:00 by up to 15 seconds. Sample the boundary itself.
+        int minute=(int)(t/60);
+        if(log.last>=0&&minute>log.last&&dt>0){
+            int start=Math.max(log.last+1,(int)Math.ceil((t-dt)/60.-1e-8));
+            for(int i=Math.max(start,minute-RecorderLog.LIMIT+1);i<=minute;i++){
+                sample(i*60.);
+                log.update(i*60.,pressure,temperature);
+            }
+            sample(t);
+        }
+        log.update(t,pressure,temperature);
+    }
+
     void advance(double t,double dt,long today){
         // Midpoint values are constant within each whole second, including partial frames.
         double midnight=floor((t+11760)/86400)*86400-11760; // 03:16 local start

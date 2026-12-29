@@ -299,7 +299,13 @@ final class Scene implements AutoCloseable {
                     }
                     hands.add(new ClockHand(moving.motion,basis,new Matrix4f(basis).invert(),phase,drive.number("periodSeconds",(float)period)));
                 }
-                if(moving!=null){group=moving;groups.add(group);solid=false;}
+                if(moving!=null){
+                    group=moving;groups.add(group);solid=false;
+                    if(moving instanceof Machinery.Drive d&&d.recorder()&&!d.glass){
+                        Machinery.mechanism(d,m);
+                        return;
+                    }
+                }
             }
             if("polus90".equals(string(props,"seatFor","")))pc.seat=transform(m,0,0,0);
             if("clipboard".equals(string(props,"tool",string(props,"documentAction",""))))boardId=string(n,"uuid","");
@@ -484,6 +490,14 @@ final class Scene implements AutoCloseable {
         distance=hit==null?Double.NaN:Math.sqrt(best);
         if(distance>reach){aimed=null;surface=null;return null;}
         if(hit instanceof Machinery.Drive d&&d.interactive())return d;
+        if(hit==building&&aimed==null&&reading==null){
+            // The original fixed housing is baked into the station mesh.
+            Vec3 p=eye.add(dir.scale(distance));
+            for(var d:machinery.drives)if(d.glass){
+                var q=d.inverse.transformPosition(p.toVector3f());
+                if(Math.abs(q.x)<.54&&q.y>-.72&&q.y<.16&&q.z>-.08&&q.z<.56)return d;
+            }
+        }
         return hit==building||hit!=null&&(hit.rocker!=null||hit.motion!=null)?null:hit;
     }
     // Corner indices use X,Y,Z bits. Faces follow the BDE head skin regions.

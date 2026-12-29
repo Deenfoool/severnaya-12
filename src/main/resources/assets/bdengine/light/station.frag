@@ -105,6 +105,29 @@ float indoors(vec3 center,vec3 halfSize,vec3 ray){
         (ray+mix(vec3(-.00001),vec3(.00001),step(vec3(0.),ray)));
     return clamp(min(travel.x,min(travel.y,travel.z)),0.,1.);
 }
+uniform int recorder;
+uniform float clockMinute;
+uniform sampler2D history;
+uniform mat4 chartSpace;
+vec3 chartInk(vec3 local){
+    // Local -Z touches the pen. Positive rotation carries fresh ink towards -X.
+    float age=fract(atan(-local.x,-local.z)/6.28318530718)*1440.;
+    float level=(local.y+.196)/.37;
+    float sampleAge=max(0.,age-fract(clockMinute));
+    int j=int(floor(sampleAge)),ch=recorder-1;
+    float a=texelFetch(history,ivec2(min(j,1439),0),0)[ch];
+    float b=texelFetch(history,ivec2(min(j+1,1439),0),0)[ch];
+    vec2 grid=vec2((clockMinute-age)/15.,level*(ch==0?45.:30.));
+    vec2 width=clamp(fwidth(grid),.015,1.);
+    vec2 lines=(1.-smoothstep(vec2(.02),width+.02,abs(fract(grid+.5)-.5)))*(1.-width);
+    vec3 paper=mix(vec3(.91,.855,.72),vec3(.62,.42,.3),max(lines.x,lines.y)*.65);
+    float hour=abs(fract(grid.x*.25+.5)-.5);
+    paper*=1.-.20*(1.-smoothstep(.006,.006+.25*width.x,hour));
+    float diff=abs(level-mix(a,b,fract(sampleAge)));
+    float aa=clamp(fwidth(level),.003,.045);
+    float ink=1.-smoothstep(.004,.004+aa,diff);
+    return mix(paper,ch==0?vec3(.49,.08,.04):vec3(.04,.12,.34),min(a,b)<0.?0.:ink);
+}
 void main(){
     if(instrumentGlass){
         float edge=1.-abs(dot(normalize(normal),normalize(eye-world)));
@@ -131,6 +154,10 @@ void main(){
     vec3 n=normalize(normal),v=normalize(eye-world);
     bool tube=lettering==0 && emission>=60. && emission<120.;
     vec3 paint=(emission==254. || tube)?texture(skins,uv).rgb:texture(albedo,uv).rgb;
+    if(recorder!=0){
+        vec3 local=(chartSpace*vec4(world,1.)).xyz;
+        if(abs(local.y+.011)<.202 && length(local.xz)>.18)paint=chartInk(local);
+    }
     if(panelLight){color=vec4(paint*.95+.06,1.);return;}
     if(sheet)paint=mix(vec3(.91,.855,.73),vec3(.097,.075,.05),texture(inkPage,uv).r);
     float alpha=1.;

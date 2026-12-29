@@ -224,6 +224,7 @@ final class Lighting implements AutoCloseable {
         glActiveTexture(GL_TEXTURE1);int t1=glGetInteger(GL_TEXTURE_BINDING_2D);
         glActiveTexture(GL_TEXTURE2);int t2=glGetInteger(GL_TEXTURE_BINDING_2D);
         glActiveTexture(GL_TEXTURE3);int t3=glGetInteger(GL_TEXTURE_BINDING_2D),sampler=glGetInteger(GL_SAMPLER_BINDING);
+        glActiveTexture(GL_TEXTURE5);int t5=glGetInteger(GL_TEXTURE_BINDING_2D),s5=glGetInteger(GL_SAMPLER_BINDING);
         glActiveTexture(GL_TEXTURE4);int t4=glGetInteger(GL_TEXTURE_BINDING_2D);
         Matrix4f[] models=new Matrix4f[groups.size()];
         for(int i=0;i<models.length;i++){
@@ -268,6 +269,7 @@ final class Lighting implements AutoCloseable {
             glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,diffuse);
             glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,atlas);
             glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,skins);
+            glBindSampler(5,0);bindCharts(weather.log);
             glUniform1fv(glGetUniformLocation(main,"power[0]"),strength);
             glUniform1fv(glGetUniformLocation(main,"bulb[0]"),bulbs);
             matrix(main,"vp",new Matrix4f(proj).mul(view));
@@ -298,7 +300,14 @@ final class Lighting implements AutoCloseable {
                 if(groups.get(i).mesh==null)continue;
                 boolean lamp=groups.get(i) instanceof Machinery.Drive led&&led.indicator&&led.value>.5;
                 if(lamp)glUniform1i(glGetUniformLocation(main,"panelLight"),1);
+                boolean drum=groups.get(i) instanceof Machinery.Drive drive&&drive.drum();
+                if(drum){
+                    var roll=(Machinery.Drive)groups.get(i);
+                    matrix(main,"chartSpace",roll.inverse);
+                    glUniform1i(glGetUniformLocation(main,"recorder"),roll.channel()+1);
+                }
                 groups.get(i).mesh.bind();groups.get(i).mesh.draw();
+                if(drum)glUniform1i(glGetUniformLocation(main,"recorder"),0);
                 if(lamp)glUniform1i(glGetUniformLocation(main,"panelLight"),0);
             }
             float amount=Math.min(1,weather.snow+.24f*weather.blowing*weather.blowing);
@@ -358,6 +367,7 @@ final class Lighting implements AutoCloseable {
             }
         }finally{
             VertexBuffer.unbind();
+            glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,t5);glBindSampler(5,s5);
             glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,t4);
             glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,t3);glBindSampler(3,sampler);
             glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,t2);glUseProgram(prog);
@@ -367,7 +377,30 @@ final class Lighting implements AutoCloseable {
             RenderSystem.enableCull();RenderSystem.disableDepthTest();glClear(GL_DEPTH_BUFFER_BIT);
         }
     }
+    private int chartTexture,chartRevision=-1;
+    private void bindCharts(RecorderLog log){
+        glActiveTexture(GL_TEXTURE5);
+        if(chartTexture==0){
+            chartTexture=glGenTextures();
+            glBindTexture(GL_TEXTURE_2D,chartTexture);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        }else glBindTexture(GL_TEXTURE_2D,chartTexture);
+        if(chartRevision!=log.revision){
+            float[] history=new float[RecorderLog.DAY*2];
+            for(int age=0;age<RecorderLog.DAY;age++)for(int i=0;i<2;i++){
+                double v=log.get(i,log.last-age);
+                history[age*2+i]=Double.isNaN(v)?-1:(float)RecorderLog.scale(i,v);
+            }
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RG32F,RecorderLog.DAY,1,0,GL_RG,GL_FLOAT,history);
+            chartRevision=log.revision;
+        }
+        glUniform1i(glGetUniformLocation(main,"history"),5);
+        glUniform1f(glGetUniformLocation(main,"clockMinute"),(float)((log.minute+196)%1440));
+        glActiveTexture(GL_TEXTURE2);
+    }
     public void close(){
+        if(chartTexture!=0)glDeleteTextures(chartTexture);
         if(bounce!=null)bounce.close();glDeleteSamplers(raw);
         glDeleteFramebuffers(frame);glDeleteTextures(atlas);glDeleteTextures(skins);if(wire!=0)glDeleteProgram(wire);
         if(flakes!=0)glDeleteProgram(flakes);if(night!=0)glDeleteProgram(night);if(main!=0)glDeleteProgram(main);if(depth!=0)glDeleteProgram(depth);
