@@ -12,7 +12,8 @@ final class Intro implements AutoCloseable {
     private final List<Part> parts=new ArrayList<>();
     private final float[][] track;
     private final float[] sample=new float[15];
-    private final int fps,swap,release;
+    private final int fps,swap,release,passenger;
+    int passengerFrame(){return passenger;}
     private final Set<Integer> cuts=new HashSet<>();
     final Matrix4f cabin=new Matrix4f();
     Scene road;
@@ -26,7 +27,7 @@ final class Intro implements AutoCloseable {
         track=new Gson().fromJson(data.get("frames"),float[][].class);
         Map<String,Integer> events=new HashMap<>();
         data.getAsJsonObject("events").entrySet().forEach(e->events.put(e.getValue().getAsString(),Integer.parseInt(e.getKey())));
-        cuts.add(events.get("right_pillar"));cuts.add(events.get("passenger"));
+        cuts.add(events.get("right_pillar"));passenger=events.get("passenger");cuts.add(passenger);
         swap=events.get("swap_station_during_head_turn");release=events.get("release_player");
         road=new Scene(folder.resolve(menu?"Menu.bdengine":"Severnaya-12-Intro-v04.bdengine"),this);
         if(menu)cabin.set(vehicle(track[events.get("back_out")])).invert();
@@ -66,8 +67,8 @@ final class Intro implements AutoCloseable {
         if(road!=null){
             var storm=road.weather;
             storm.skyTime=(float)(frame/fps);
-            storm.cloud=.93f;storm.snow=.94f;storm.visibility=36;
-            storm.windX=5;storm.windZ=-2;
+            storm.cloud=1;storm.snow=1;storm.blowing=.92f;storm.visibility=16;
+            storm.windX=6.8f;storm.windZ=2.75f;
             storm.driftX=storm.skyTime*storm.windX%32;
             storm.driftZ=storm.skyTime*storm.windZ%32;
             storm.fall=storm.skyTime*1.25f%32;

@@ -73,6 +73,7 @@ public class Probe {
             clip.frame=1388;clip.play(game,e.getGuiGraphics());e.getGuiGraphics().flush();
             var scene=game.scene=game.loading.join();game.active=true;game.spawn();
             PlantTest.main(new String[0]);
+            WeatherTest.main(new String[0]);
             if(!scene.library.containsKey(Radio.ID))throw new IOException("Missing VHF on observation desk");
             if(scene.machinery.drives.stream().filter(d->d.glass).count()!=2)throw new IOException("Recorder panes");
             if(scene.machinery.drives.stream().filter(Machinery.Drive::interactive).count()!=25)
@@ -100,7 +101,7 @@ public class Probe {
             eye=2.49f;
             shot(scene,"panel-hall",10.05,3.12,Math.PI/2,-.08);
             double first=scene.field.reading("obs_039").value();
-            for(int i=1;i<=3600;i++){
+            for(int i=1;i<=5400;i++){
                 game.seconds=i/30.;weather.update(scene.field,game.seconds,1./30,1);
                 scene.machinery.update(game.seconds,1./30,weather);
                 if(i==3000){

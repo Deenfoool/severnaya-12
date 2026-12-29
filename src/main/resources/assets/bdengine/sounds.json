@@ -14,5 +14,21 @@
         "preload": true
       }
     ]
+  },
+  "wind_low": {
+    "sounds": [
+      {
+        "name": "bdengine:wind_low",
+        "preload": true
+      }
+    ]
+  },
+  "wind_high": {
+    "sounds": [
+      {
+        "name": "bdengine:wind_high",
+        "preload": true
+      }
+    ]
   }
 }

@@ -254,6 +254,9 @@ final class Lighting implements AutoCloseable {
             glDisable(GL_DEPTH_TEST);
             var weather=scene.weather;
             glUseProgram(night);
+            float haze=Math.max(weather.fog,weather.blowing*.62f+weather.snow*.38f);
+            glUniform1f(glGetUniformLocation(night,"haze"),haze);
+            glUniform2f(glGetUniformLocation(night,"wind"),weather.windX,weather.windZ);
             glUniform1f(glGetUniformLocation(night,"skyTime"),weather.skyTime);
             glUniform1f(glGetUniformLocation(night,"aurora"),weather.aurora);
             glUniform1f(glGetUniformLocation(night,"menuTime"),scene.menuTime);
@@ -275,6 +278,10 @@ final class Lighting implements AutoCloseable {
             var eye=new Matrix4f(view).invert().getTranslation(new Vector3f());
             glUniform3f(glGetUniformLocation(main,"eye"),eye.x,eye.y,eye.z);
             glUniform1f(glGetUniformLocation(main,"cloud"),weather.cloud);
+            glUniform1f(glGetUniformLocation(main,"haze"),haze);
+            glUniform1f(glGetUniformLocation(main,"spindrift"),weather.blowing);
+            glUniform2f(glGetUniformLocation(main,"drift"),(float)weather.driftX,(float)weather.driftZ);
+            glUniform2f(glGetUniformLocation(main,"wind"),weather.windX,weather.windZ);
             glUniform1f(glGetUniformLocation(main,"fogRange"),weather.visibility);
             glUniform1f(glGetUniformLocation(main,"exposure"),(float)(.38+brightness*.88));
             glUniform1f(glGetUniformLocation(main,"flash"),beam==null?0:beam.spot()?1:2);
@@ -294,10 +301,17 @@ final class Lighting implements AutoCloseable {
                 groups.get(i).mesh.bind();groups.get(i).mesh.draw();
                 if(lamp)glUniform1i(glGetUniformLocation(main,"panelLight"),0);
             }
-            float amount=Math.min(1,weather.snow+.34f*weather.blowing);
+            float amount=Math.min(1,weather.snow+.24f*weather.blowing*weather.blowing);
             if(amount>.001f){
                 RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.depthMask(false);
                 glUseProgram(flakes);
+                glUniform1f(glGetUniformLocation(flakes,"spread"),weather.blowing);
+                glUniform1f(glGetUniformLocation(flakes,"fogRange"),weather.visibility);
+                glUniform1i(glGetUniformLocation(flakes,"torch"),beam==null?0:beam.spot()?1:2);
+                if(beam!=null){
+                    var dir=beam.dir();
+                    glUniform3f(glGetUniformLocation(flakes,"beam"),dir.x,dir.y,dir.z);
+                }
                 glUniform2f(glGetUniformLocation(flakes,"wind"),weather.windX,weather.windZ);
                 glUniform1f(glGetUniformLocation(flakes,"clockTime"),weather.skyTime);
                 if(scene.intro!=null){
@@ -306,7 +320,7 @@ final class Lighting implements AutoCloseable {
                 }
                 matrix(flakes,"vp",new Matrix4f(proj).mul(view));
                 glUniform3f(glGetUniformLocation(flakes,"eye"),eye.x,eye.y,eye.z);
-                glUniform3f(glGetUniformLocation(flakes,"offset"),weather.driftX,-weather.fall,weather.driftZ);
+                glUniform3f(glGetUniformLocation(flakes,"offset"),(float)weather.driftX,(float)-weather.fall,(float)weather.driftZ);
                 glUniform1f(glGetUniformLocation(flakes,"amount"),amount);
                 glBindVertexArray(bounce.vao);
                 glDrawArrays(GL_TRIANGLES,0,3*(int)(10000*amount));

@@ -71,6 +71,7 @@ final class Expedition extends Screen {
     int selected;
     boolean actionHeld;
     final Rest rest=new Rest();
+    final WindAudio windAudio=new WindAudio();
     final Hotbar hotbar=new Hotbar();
     void select(int i){selected=Math.max(0,Math.min(inventory.size()-1,i));}
     void slot(int i){
@@ -242,7 +243,7 @@ final class Expedition extends Screen {
         recover(Double.parseDouble(p.getProperty("feet","0"))+offset);
     }
     public void removed(){
-        endMovie();hotbar.close();capture(false);save();if(scene!=null)scene.close();
+        windAudio.close();endMovie();hotbar.close();capture(false);save();if(scene!=null)scene.close();
     }
     public boolean shouldCloseOnEsc(){return false;}
     void menu(){minecraft.setScreen(new Engine.Home());}
@@ -630,12 +631,13 @@ final class Expedition extends Screen {
     }
     public void render(GuiGraphics g,int ax,int ay,float partial){
         long now=System.nanoTime();double dt=Math.min(.04,(now-prev)*1e-9);prev=now;
-        if(!fault.isEmpty()){g.fill(0,0,width,height,0xff111722);g.drawCenteredString(font,fault+"  /  F5 или Esc",width/2,height/2,Engine.GOLD);return;}
+        if(!fault.isEmpty()){windAudio.close();g.fill(0,0,width,height,0xff111722);g.drawCenteredString(font,fault+"  /  F5 или Esc",width/2,height/2,Engine.GOLD);return;}
         if(!active){
             if(skip&&opening!=null)endMovie();
             if(opening!=null)try{
                 if(!opening.isDone()){waitScreen(g);return;}
                 if(movie==null)movie=opening.join();
+                windAudio.update(dt,21,movie.frame<movie.passengerFrame()?1:.15,false);
                 if(movie.play(this,g)) {
                     if(movie.road!=null||scene!=null||!loading.isDone())return;
                 }else endMovie();
@@ -650,6 +652,7 @@ final class Expedition extends Screen {
         }
         refresh();
         if(!paused&&!bag)update(dt);
+        windAudio.station(this,dt);
         g.fill(0,0,width,height,0xff071322);g.flush();
         Matrix4f view=new Matrix4f().rotateX((float)-pitch).rotateY((float)yaw).translate((float)-x,(float)-heightEye,(float)-z);
         rest.camera(this,view);
@@ -658,7 +661,7 @@ final class Expedition extends Screen {
         if(binocular)fov=(float)(2*Math.atan(Math.tan(fov*.5)/4));
         fov=scene.pc.camera(view,fov,(float)width/height);
         boolean outside=x<0||x>28.5||z<0||z>19.5;
-        float far=outside?scene.weather.visibility+5:Math.max(45,scene.weather.visibility+5);
+        float far=outside?scene.weather.visibility+5:scene.weather.visibility+36;
         Matrix4f proj=new Matrix4f().perspective(fov,(float)width/height,.025f,far);
         scene.draw(view,proj,minecraft.options.gamma().get());
         if(scene.pc.active()){

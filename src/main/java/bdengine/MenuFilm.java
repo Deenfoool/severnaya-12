@@ -67,7 +67,7 @@ final class MenuFilm implements AutoCloseable {
         }
         scene.advance(dt);
         var weather=scene.weather;
-        weather.cloud=.32f;weather.snow=.87f;scene.menuTime=(float)time;
+        weather.skyTime=(float)time;weather.windZ=.72f;weather.cloud=.32f;weather.snow=.87f;scene.menuTime=(float)time;
         weather.fall=(float)(time*1.14%32);weather.driftZ=(float)((time*.72+Math.sin(time*.71)*.39)%32);
         var view=new Matrix4f().rotateX((float)-Math.toRadians(pose[4])).rotateY((float)Math.toRadians(pose[3]))
             .translate((float)-pose[0],(float)-pose[1],(float)-pose[2]);

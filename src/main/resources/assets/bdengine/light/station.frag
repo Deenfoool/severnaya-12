@@ -92,7 +92,19 @@ float visibility(int i,vec3 n,float cosine){
     return visible*(1.-smoothstep(.295,.495,edge))/12.;
 }
 uniform bool instrumentGlass,panelLight;
-uniform float fogRange;
+uniform float fogRange,haze,spindrift;
+uniform vec2 wind,drift;
+float shelter(vec3 p){
+    vec3 a=abs(p-vec3(14.25,2.,9.75))-vec3(14.25,3.,9.75);
+    vec3 b=abs(p-vec3(20.,2.,40.))-vec3(5.6,2.7,6.);
+    return 1.-smoothstep(0.,.4,min(max(max(a.x,a.y),a.z),max(max(b.x,b.y),b.z)));
+}
+// Length of the camera ray inside a room. Fog starts beyond the window.
+float indoors(vec3 center,vec3 halfSize,vec3 ray){
+    vec3 travel=(center-eye+mix(-halfSize,halfSize,step(vec3(0.),ray)))/
+        (ray+mix(vec3(-.00001),vec3(.00001),step(vec3(0.),ray)));
+    return clamp(min(travel.x,min(travel.y,travel.z)),0.,1.);
+}
 void main(){
     if(instrumentGlass){
         float edge=1.-abs(dot(normalize(normal),normalize(eye-world)));
@@ -104,7 +116,18 @@ void main(){
         color=vec4((carry==2?vec3(.18,.95,.72):vec3(1.,.26,.14))*(.55+.45*abs(normalize(normal).y)),1.);
         return;
     }
-    if(lettering==0&&emission<60.){color=vec4(mix(vec3(.18,.21,.23),vec3(1.,.959,.826),bulb[int(emission)]),1.);return;}
+    float dist=length(eye-world);
+    float outside=1.-shelter(world);
+    vec3 horizon=mix(vec3(.046,.070,.116),vec3(.17,.218,.268),haze);
+    float air=dist;
+    if(outside>.001 && shelter(eye)>.99){
+        bool station=eye.z<26.;
+        air*=1.-(station?indoors(vec3(14.25,2.,9.75),vec3(14.25,3.,9.75),world-eye)
+                        :indoors(vec3(20.,2.,40.),vec3(5.6,2.7,6.),world-eye));
+    }
+    float mist=carry==0?smoothstep(fogRange*.16,fogRange,air)*max(outside,1.-shelter(eye)):0.;
+    if(mist>=.9999){color=vec4(horizon,1.);return;}
+    if(lettering==0&&emission<60.){color=vec4(mix(mix(vec3(.18,.21,.23),vec3(1.,.959,.826),bulb[int(emission)]),horizon,mist),1.);return;}
     vec3 n=normalize(normal),v=normalize(eye-world);
     bool tube=lettering==0 && emission>=60. && emission<120.;
     vec3 paint=(emission==254. || tube)?texture(skins,uv).rgb:texture(albedo,uv).rgb;
@@ -144,13 +167,13 @@ void main(){
         if(on>0.){
             float rim=abs(dot(n,v));
             vec3 glow=hue[i].rgb*(1.04+.15*rim)*(.87+.16*paint);
-            color=vec4(mix(paint*.24,glow,sqrt(on)),1.);
+            color=vec4(mix(mix(paint*.24,glow,sqrt(on)),horizon,mist),1.);
             return;
         }
     }
     vec4 field=indirect(world+n*.32);
     float contact=smoothstep(.04,.9,field.a);
-    float outside=smoothstep(0.,1.,max(abs(world.x-14.25)-14.25,abs(world.z-9.75)-9.75));
+
     vec3 night=mix(vec3(.0007,.001,.002),vec3(.004,.008,.018),outside)*(1.-.56*cloud);
     vec3 ambient=(night*(.78+.3*n.y)+field.rgb*.48)*mix(.68,1.,contact);
     vec3 light=ambient,spec=vec3(0);
@@ -199,7 +222,6 @@ void main(){
         float F=.034+.966*pow(1.-clamp(dot(h,v),0.,1.),5.);
         spec+=radiance*nl*D*G*F;
     }
-    float dist=length(eye-world);
     if(flash>0.){
         vec3 delta=world-lens;
         float angle=dot(beam,normalize(delta));
@@ -217,6 +239,16 @@ void main(){
     vec3 hdr=(base*light+spec)*exposure;
     vec3 mapped=hdr*(1.+hdr*.14)/(1.+hdr);
     vec3 result=pow(max(mapped,vec3(0.)),vec3(1./2.2));
-    color=vec4(mix(result,vec3(.046,.070,.116),outside*smoothstep(fogRange*.16,fogRange,dist)),alpha);
+    if(spindrift>.01 && outside>.01 && n.y>.78 && paint.b>.49 && lettering==0){
+        // Wind streaks cling to the rendered surface, including sloping snowfields.
+        vec2 q=(world.xz-drift)*.19634954;
+        vec2 dir=normalize(wind+vec2(.0001));
+        vec2 h=sin(q*vec2(4.,3.)+cos(q.yx*2.));
+        vec2 ribbon=sin(31.*q+1.4*h);
+        float lane=mix(ribbon.y,ribbon.x,dir.y*dir.y);
+        float dust=smoothstep(.22,1.,lane)*(.5+.5*cos(dot(q,vec2(3.,4.))));
+        result+=vec3(.10,.12,.15)*spindrift*outside*dust;
+    }
+    color=vec4(mix(result,horizon,mist),alpha);
 }
 
