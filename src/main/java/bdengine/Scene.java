@@ -45,6 +45,8 @@ final class Scene implements AutoCloseable {
     Vec3 surface;
     double distance;
     Item aimed;
+    private SurfaceFit fit;
+    final Map<Part,Vec3> inkSide=new IdentityHashMap<>();
     final Map<Part,String> papers=new IdentityHashMap<>();
     final Map<Part,String> originals=new IdentityHashMap<>();
     String reading;
@@ -73,6 +75,7 @@ final class Scene implements AutoCloseable {
                 missingLights.set(item.firstLight,item.endLight);
                 markers.removeAll(item.controls);
                 papers.remove(part);items.remove(part);
+                if(!originals.containsKey(part))inkSide.remove(part);
                 return true;
             });
             if(changed)rebuild(g);
@@ -98,6 +101,10 @@ final class Scene implements AutoCloseable {
             building.parts.add(moved);
             items.put(moved,item);
             if(originals.containsKey(part))papers.put(moved,originals.get(part));
+            if(inkSide.containsKey(part)){
+                var v=transform.transformDirection(inkSide.get(part).toVector3f());
+                inkSide.put(moved,new Vec3(v.x,v.y,v.z));
+            }
         }
         for(int i=item.firstLight();i<item.endLight();i++){
             relocated.put(i,transform);
@@ -180,8 +187,10 @@ final class Scene implements AutoCloseable {
             var reader=new BdeReader();
             JsonObject root=reader.read(in);
             paint=new LevelData(root,reader.assets);
+            if(intro==null)fit=new SurfaceFit();
             walk(root,IDENTITY,building,null,0,"main",true,null);
         }
+        if(fit!=null){fit.apply(this);fit=null;}
         for(Group g:groups)for(Part part:g.parts){
             var item=items.get(part);
             if(item!=null)library.computeIfAbsent(item.id(),k->new Carry.Model(item)).add(part);
@@ -269,6 +278,7 @@ final class Scene implements AutoCloseable {
             if(fixture!=null){group=fixture;groups.add(group);}
         }
         if(flag(n,"isCollection")){
+            Marker pointer=null;
             String switchId=null;
             if(intro==null){
                 switch(string(n,"name","")){
@@ -277,6 +287,7 @@ final class Scene implements AutoCloseable {
                     case "04 • Самописцы • давление и температура" -> {
                         for(int i=0;i<2;i++)machinery.bodies[i]=new RecorderBody(this,m,i);
                         Machinery.box(building,m,"gray_concrete",0,2.378,-.111,2.628,.076,.058);
+                        if(fit!=null)fit.rail=building.parts.get(building.parts.size()-1);
                         for(var child:array(n,"children")){
                             var q=child.getAsJsonObject();
                             String id=string(props(q),"id","");
@@ -290,6 +301,7 @@ final class Scene implements AutoCloseable {
             }
             if(type.equals("actuator")){
                 var drive=new Marker(string(n,"name",type),type,transform(m,0,0,0),props,m,group);
+                pointer=drive;
                 field.register(drive);
                 var moving=weather.bind(drive);
                 if(intro==null&&moving==null)moving=machinery.bind(drive);
@@ -373,6 +385,7 @@ final class Scene implements AutoCloseable {
                     groups.add(key);
                 }else walk(q,m,group,door,depth+1,circuit,solid,lamp);
             }
+            if(fit!=null&&pointer!=null)fit.track(pointer,group.parts.subList(firstPart,group.parts.size()));
             if("screen".equals(type)&&"polus90".equals(string(props,"id",""))&&group.parts.size()>firstPart)
                 pc.screen(group.parts.get(firstPart),Float.parseFloat(string(props,"interactionRange","1.45")));
             if(pick){

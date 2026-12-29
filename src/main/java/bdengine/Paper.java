@@ -261,6 +261,8 @@ final class Paper implements AutoCloseable {
             Vec3 middle = p.add(q).scale(.5);
             Vec3 n = a.cross(b).normalize();
             if (n.dot(middle.subtract(center)) < 0) n = n.scale(-1);
+            Vec3 side=scene.inkSide.get(part);
+            if(side!=null&&n.dot(side)<.99)continue;
             double thickness = Math.abs(n.dot(middle.subtract(center))) * 2;
             if (thickness > .12 || thickness > Math.min(wa, wb) * .32 || n.y < -.35) continue;
             boolean flat = n.y > .70;
@@ -270,7 +272,7 @@ final class Paper implements AutoCloseable {
             if (flat ? up.z > .1 || Math.abs(up.z) <= .1 && up.x < 0 : up.y < 0) up = up.scale(-1);
             Vec3 right = up.cross(n).normalize();
             float h = (float)(Math.min(height, width / ASPECT) * .94);
-            var origin = middle.add(n.scale(.0028));
+            var origin = middle.add(n.scale(.00025));
             faces.add(new Matrix4f().setColumn(0, column(right.scale(h * ASPECT), 0))
                 .setColumn(1, column(up.scale(h), 0)).setColumn(2, column(n, 0)).setColumn(3, column(origin, 1)));
         }
