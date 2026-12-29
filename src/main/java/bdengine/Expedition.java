@@ -171,6 +171,7 @@ final class Expedition extends Screen {
     LevelData.Marker control;
     String zone="";
     final Path file;
+    final DayOne shift=new DayOne();
     Difficulty mode;
     Scene scene;
     double x=14.25,z=9.75,yaw=Math.PI/2,pitch=0;
@@ -204,6 +205,7 @@ final class Expedition extends Screen {
         try{
             Files.createDirectories(folder());
             Properties p=new Properties();
+            shift.save(p);
             p.setProperty("slot",Integer.toString(selected));scene.machinery.diesel.save(p);scene.radio.save(p);scene.weather.save(p);scene.field.save(p);p.setProperty("clockStart",startDate.toString());p.setProperty("elapsed",Double.toString(seconds));
             p.setProperty("tablet",Boolean.toString(scene.tablet.visible()));
             p.setProperty("mode",mode.name());p.setProperty("camera",flight?homeX+" "+homeZ+" "+homeYaw+" "+homePitch:x+" "+z+" "+yaw+" "+pitch);
@@ -228,6 +230,7 @@ final class Expedition extends Screen {
         var p=new Properties();
         try(var in=Files.newInputStream(file)){p.load(in);}
         for(int i=0;p.containsKey("item."+i);i++)inventory.put(p.getProperty("item."+i),p.getProperty("label."+i,"Предмет"));
+        shift.load(p);
         select(Integer.parseInt(p.getProperty("slot","0")));
         placed.clear();
         for(String key:p.stringPropertyNames())if(key.startsWith("placed."))placed.put(key.substring(7),Carry.Spot.decode(p.getProperty(key)));
@@ -555,6 +558,10 @@ final class Expedition extends Screen {
         }
         if(!active){if(key==GLFW_KEY_SPACE||key==GLFW_KEY_ENTER)skip=true;return true;}
         if(paused){if(key==GLFW_KEY_ENTER)menu();return true;}
+        if(day()==1&&Subtitles.enabled&&shift.choosing()&&!scene.tablet.drawing()){
+            if(key==GLFW_KEY_LEFT||key==GLFW_KEY_RIGHT){shift.select(key==GLFW_KEY_LEFT?-1:1);return true;}
+            if(key==GLFW_KEY_ENTER){shift.answer();save();return true;}
+        }
         if(!scene.hand.placing&&instrument()>=0&&(key==GLFW_KEY_E||key==GLFW_KEY_R)){
             if(key==GLFW_KEY_E&&!useHeld){useHeld=true;instrumentUse(1,false);}
             if(key==GLFW_KEY_R&&!actionHeld){actionHeld=true;instrumentUse(1,true);}
@@ -710,7 +717,41 @@ final class Expedition extends Screen {
             }
         }
         zone=nextZone;
+        if(day()==1&&!scene.tablet.drawing()&&!scene.paper.drawing())firstShift(dt);
         if(System.nanoTime()-saved>10_000_000_000L)save();
+    }
+    private static int period(int hour){return hour<12?0:hour<18?1:2;}
+    private int reportCount=-1,reportPeriod=-1;
+    private String reportText="";
+    private String report(int period){
+        if(reportCount==scene.field.count()&&reportPeriod==period)return reportText;
+        reportCount=scene.field.count();
+        reportPeriod=period;
+        FieldBook.Reading air=null,barometer=null,wind=null;
+        for(var e:scene.field.readings()){
+            if(!e.time().toLocalDate().equals(startDate)||period(e.time().getHour())!=period)continue;
+            switch(e.reading().channel()){
+                case "obs_079","airC" -> air=e.reading();
+                case "obs_039" -> barometer=e.reading();
+                case "obs_032","windSpeed" -> wind=e.reading();
+            }
+        }
+        reportText=air==null||barometer==null||wind==null?"":"Температура "+air.text()+", давление "+barometer.text()+", ветер "+wind.text()+".";
+        return reportText;
+    }
+    private void firstShift(double dt){
+        if(shift.complete())return;
+        boolean inside=x>.17&&x<28.4&&z>.1&&z<19.32&&heightEye<5&&!flight;
+        boolean plant=inside&&x<9.5&&z>12.66&&scene.machinery.diesel.power();
+        if(plant&&(target instanceof Machinery.Drive||target instanceof Machinery.Pump||
+                Math.hypot(x-3.04,z-14.8)<2.4||Math.hypot(x-3.04,z-17.57)<2.4))shift.inspect();
+        var time=gameTime().toLocalTime();
+        int period=period(time.getHour());
+        String values=shift.busy()||shift.reported(period)?"":report(period);
+        var state=new DayOne.State(inside,scene.machinery.diesel.power(),scene.weather.speed>=8,period,time.getHour()>=22,values);
+        if(shift.tick(dt,state))minecraft.getSoundManager().play(
+            net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                net.minecraft.sounds.SoundEvents.IRON_TRAPDOOR_CLOSE,.69f,.67f));
     }
     CompletableFuture<Intro> opening;
     Intro movie;
@@ -853,6 +894,10 @@ final class Expedition extends Screen {
             g.drawString(font,line,12,23,0xffdeeaed);
         }
         overlay(g,proj,view);
+        if(!paused&&day()==1&&!scene.tablet.drawing()&&shift.busy()){
+            int bottom=height-(scene.hand.held!=null&&scene.hand.held.radio()?96:76);
+            Subtitles.draw(g,shift.choosing()?shift.prompt():shift.text(),width,bottom);
+        }
     }
 }
 

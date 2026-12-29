@@ -26,13 +26,14 @@ public class Engine {
         MenuFilm.Route route=HOME;
         MenuFilm film;
         CompletableFuture<MenuFilm> loading;
-        boolean moving,back,failed;
+        boolean moving,back,failed,captionPage;
         double position,fade;
         long last;
         int left,top,panel;
         Home(){super(Component.literal("Северная-12"));}
         public boolean shouldCloseOnEsc(){return route!=HOME;}
         public void onClose(){
+            if(captionPage){captionPage=false;rebuildWidgets();return;}
             if(route==HOME)return;
             moving=back=true;clearWidgets();
         }
@@ -48,7 +49,7 @@ public class Engine {
         void row(int i,String label,Runnable action){row(i,label,"",action);}
         void row(int i,String label,String detail,Runnable action){
             boolean van=route==VAN;
-            addRenderableWidget(new Button(left,top+51+i*(van?41:25),panel,detail.isEmpty()?21:37,Component.literal(label),
+            addRenderableWidget(new Button(left,top+51+i*(van?41:route==WORKSHOP&&!captionPage?22:25),panel,detail.isEmpty()?21:37,Component.literal(label),
                 b->action.run(),s->s.get()){
                 public void renderWidget(GuiGraphics g,int mx,int my,float delta){
                     int x=getX(),y=getY();
@@ -86,6 +87,19 @@ public class Engine {
                 row(2,"Сложная","Открывайте двери вблизи, без подсказок.",()->start(Difficulty.HARD));
                 row(3,"Назад",this::onClose);
             }else{
+                if(captionPage){
+                    row(0,"Субтитры   /   "+(Subtitles.enabled?"Вкл":"Выкл"),()->{
+                        Subtitles.enabled=!Subtitles.enabled;captionSave();
+                    });
+                    row(1,"Подложка   /   "+(Subtitles.background?"Вкл":"Выкл"),()->{
+                        Subtitles.background=!Subtitles.background;captionSave();
+                    });
+                    row(2,"Размер   /   "+Subtitles.sizes[Subtitles.size],()->{
+                        Subtitles.size=(Subtitles.size+1)%3;captionSave();
+                    });
+                    row(3,"Назад",this::onClose);
+                    return;
+                }
                 var o=minecraft.options;
                 row(0,"Поле зрения   /   "+o.fov().get()+"°",()->{
                     o.fov().set(o.fov().get()>=100?60:o.fov().get()+5);save();
@@ -100,10 +114,12 @@ public class Engine {
                     int f=o.framerateLimit().get();
                     o.framerateLimit().set(f>=140?30:f>=120?140:f+30);save();
                 });
-                row(4,"Все настройки игры",()->minecraft.setScreen(new OptionsScreen(this,o)));
-                row(5,"Назад",this::onClose);
+                row(4,"Субтитры",()->{captionPage=true;rebuildWidgets();});
+                row(5,"Все настройки игры",()->minecraft.setScreen(new OptionsScreen(this,o)));
+                row(6,"Назад",this::onClose);
             }
         }
+        void captionSave(){Subtitles.save();rebuildWidgets();}
         void save(){minecraft.options.save();rebuildWidgets();}
         @Override public void removed(){
             if(film!=null)film.close();
@@ -155,11 +171,12 @@ public class Engine {
             g.pose().pushPose();g.pose().translate(left,top+15,0);
             float scale=route==HOME?2.65f:2.2f;
             g.pose().scale(scale,scale,1);
-            g.drawString(font,route==VAN?"Сложность":route==WORKSHOP?"Настройки":"СЕВЕРНАЯ-12",0,0,0xfffff1df,false);
+            g.drawString(font,route==VAN?"Сложность":captionPage?"Субтитры":route==WORKSHOP?"Настройки":"СЕВЕРНАЯ-12",0,0,0xfffff1df,false);
             g.pose().popPose();
             g.fill(left,top+41,left+32,top+43,GOLD);
             if(height>242)g.drawString(font,failed?"Не удалось загрузить сцену меню":film==null?"Загрузка станции…":"BD ENGINE   /   2.8.2",left,height-19,0xffa5b4bb,false);
             super.render(g,mx,my,partial);
+            if(captionPage)Subtitles.draw(g,"Андрей  ·  Я внутри.",width,top+182);
         }
     }
 }
