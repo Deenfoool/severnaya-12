@@ -30,7 +30,10 @@ final class Subtitles {
         }catch(IOException e){System.err.println(e);}
     }
     static void draw(GuiGraphics g,String text,int width,int bottom){
-        if(!enabled||text.isEmpty())return;
+        if(enabled)prompt(g,text,width,bottom);
+    }
+    static void prompt(GuiGraphics g,String text,int width,int bottom){
+        if(text.isEmpty())return;
         var font=Minecraft.getInstance().font;
         float scale=scales[size];
         int max=Math.min(380,(int)((width-30)/scale));

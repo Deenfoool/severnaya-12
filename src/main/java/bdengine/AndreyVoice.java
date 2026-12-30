@@ -56,6 +56,9 @@ final class AndreyVoice {
     void channelChanged(int today,int channel){
         if(today==3&&channel!=0)once("D03_02_A_001");
     }
+    static boolean call(String id){
+        return id.startsWith("D02_01")||id.startsWith("D03_01")||id.startsWith("D02_06")||id.startsWith("GEN_RAD");
+    }
     void laterDay(Expedition g,double dt){
         int today=(int)g.day();
         boolean indoors=g.x>.17&&g.x<28.4&&g.z>.1&&g.z<19.32&&g.heightEye<5;
@@ -75,6 +78,12 @@ final class AndreyVoice {
         if(remaining<=0&&pending.isEmpty()){
             String remark=g.survival.remark();
             if(!remark.isEmpty())once(remark);
+        }
+        if(!g.receiver()&&call(current)){
+            pending.addFirst(current);play("");remaining=0;
+        }
+        if(remaining<=0&&!pending.isEmpty()&&call(pending.peek())&&(!g.receiver()||g.scene.radio.sending())){
+            play("");return;
         }
         if(remaining<=0){play(pending.isEmpty()?"":pending.removeFirst());remaining=duration(current)+.22;}
         remaining-=dt;

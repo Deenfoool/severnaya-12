@@ -368,8 +368,8 @@ final class Lighting implements AutoCloseable {
             else if(!scene.resting&&!scene.paper.drawing()&&!scene.pc.active()){
                 if(scene.tablet.drawing())scene.tablet.draw(main,view,proj);
                 else {
-                    if(!Radio.ID.equals(scene.hand.id())||scene.radioLift==0)scene.hand.draw(main,view,proj);
-                    if(scene.radioLift>0)scene.leftRadio.drawLeftRadio(main,view,proj,scene.radioLift);
+                    scene.hand.draw(main,view,proj);
+                    if(scene.radioLift>0&&!Radio.ID.equals(scene.hand.id()))scene.leftRadio.drawLeftRadio(main,view,proj,scene.radioLift);
                 }
             }
         }finally{

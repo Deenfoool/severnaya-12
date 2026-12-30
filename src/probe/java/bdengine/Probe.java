@@ -90,6 +90,7 @@ public class Probe {
             for(var wheel:scene.heating.wheels)if(wheel==null||wheel.parts.size()<2)
                 throw new IOException("Missing heating control");
             DispatchTest.main(new String[0]);
+            RadioTest.main(new String[0]);
             var voices=mc.getSoundManager();
             for(String cue:AndreyVoice.lines.keySet()){
                 var key=Expedition.click("andrey."+cue.toLowerCase(java.util.Locale.ROOT)).getLocation();

@@ -102,7 +102,7 @@ final class Expedition extends Screen {
         bag=false;capture(true);save();
     }
     public boolean mouseScrolled(double x,double y,double delta){
-        if(survival.body.dead())return true;
+        if(survival.body.dead()||active&&scene.radio.sending())return true;
         if(active&&!paused&&scene.strip!=null){
             scene.strip.step(-(int)Math.signum(delta)*(key(GLFW_KEY_LEFT_CONTROL)>0?60:key(GLFW_KEY_LEFT_SHIFT)>0?10:1));return true;
         }
@@ -122,11 +122,11 @@ final class Expedition extends Screen {
             var hand=scene.hand;
             if(hand.placing){hand.turn=Math.floorMod(hand.turn+(int)Math.signum(delta),4);hand.preview=null;}
             else if(hand.held!=null&&hand.held.radio()){
-                if(scene.radio.on){
-                    scene.radio.channel=Math.floorMod(scene.radio.channel+(int)Math.signum(delta),16);
+                if(scene.radio.on&&delta!=0){
+                    radioClick(true);scene.radio.channel=Math.floorMod(scene.radio.channel+(int)Math.signum(delta),16);
                     voice.channelChanged((int)day(),scene.radio.channel);
-                    notice(scene.radio.status());
-                }
+                    notice(scene.radio.status());save();
+                }else if(!scene.radio.on)notice("ЛКМ   Включить рацию");
             }else if(hand.inspect)hand.spin+=delta*.27;
         }
         return true;
@@ -155,7 +155,7 @@ final class Expedition extends Screen {
             target=null;control=null;scene.aimed=null;
             notice("Предмет установлен");save();
         }else if(hand.held.radio()){
-            scene.radio.on=!scene.radio.on;
+            scene.radio.on=!scene.radio.on;radioClick(scene.radio.on);
             notice(scene.radio.status());save();
         }else if(hand.held.light()){
             scene.torch=!scene.torch;save();
@@ -182,7 +182,45 @@ final class Expedition extends Screen {
     String zone="";
     final Path file;
     final Dispatch dispatch=new Dispatch();
-    private boolean transmitting,waitHeld;
+    private boolean vHeld,waitHeld;
+    private Dispatch.Sheet outgoing;
+    boolean receiver(){
+        return inventory.containsKey(Radio.ID)&&scene.radio.tuned();
+    }
+    private void radioClick(boolean down){
+        minecraft.getSoundManager().play(StationAudio.object(down?CLICK_ON:CLICK_OFF,down?1.26f:1.04f,.32f));
+    }
+    private void pushRadio(){
+        if(vHeld)return;
+        vHeld=true;
+        if(!receiver()){
+            notice(!inventory.containsKey(Radio.ID)?"Сначала возьмите рацию":
+                !scene.radio.on?"Возьмите рацию в руку и включите ЛКМ":"Диспетчер на канале 01 • смените канал колесом");
+            return;
+        }
+        boolean reply=day()==1&&shift.choosing();
+        if(!reply&&(day()==1?shift.busy():AndreyVoice.call(voice.current))){
+            notice("Эфир занят • дождитесь паузы");return;
+        }
+        outgoing=reply?null:sheet(Dispatch.period(stationMinute()%1440));
+        scene.radio.push();radioClick(true);
+    }
+    private void releaseRadio(){
+        vHeld=false;
+        if(!active||!scene.radio.sending())return;
+        radioClick(false);
+        boolean send=scene.radio.release();
+        if(paused||bag||!minecraft.isWindowActive()||!receiver()||survival.body.dead())return;
+        if(!send){notice("Удерживайте V до подсказки");return;}
+        if(outgoing==null){
+            if(day()==1&&shift.choosing()){shift.answer();duties.radio=true;save();}
+            return;
+        }
+        boolean free=dispatch.pending<0;
+        notice(dispatch.submit(outgoing,outgoing.data(),true,stationMinute()));
+        if(free&&dispatch.pending==outgoing.slot())voice.transmission((int)day());
+        outgoing=null;save();
+    }
     final DutyBook duties=new DutyBook();
     private int shownMinute=-1,shownRevision=-1,shownCount=-1;
     final AndreyVoice voice=new AndreyVoice();
@@ -499,7 +537,7 @@ final class Expedition extends Screen {
         if(key==GLFW_KEY_R||key==GLFW_KEY_Q)actionHeld=false;
         if(key==GLFW_KEY_T){rest.waitKey(false);waitHeld=false;}
         if(key==GLFW_KEY_G||key==GLFW_KEY_C)survival.release();
-        if(key==GLFW_KEY_V)transmitting=false;
+        if(key==GLFW_KEY_V)releaseRadio();
         if(key==GLFW_KEY_E)useHeld=false;
         return super.keyReleased(key,scan,mods);
     }
@@ -592,6 +630,10 @@ final class Expedition extends Screen {
             else if(key==GLFW_KEY_ESCAPE)menu();
             return true;
         }
+        if(active&&scene.radio.sending()){
+            if(key==GLFW_KEY_ESCAPE){scene.radio.cancel();radioClick(false);notice("Передача отменена");}
+            return true;
+        }
         if(audioPage){
             if(key==GLFW_KEY_ESCAPE){closeAudio();return true;}
             return super.keyPressed(key,scan,mods);
@@ -653,9 +695,12 @@ final class Expedition extends Screen {
             if(key==GLFW_KEY_ENTER)menu();
             return true;
         }
-        if(day()==1&&Subtitles.enabled&&shift.choosing()&&!scene.tablet.drawing()){
+        if(key==GLFW_KEY_V&&!scene.hand.placing&&!scene.hand.inspect&&!scene.tablet.drawing()&&!flight){
+            pushRadio();return true;
+        }
+        if(day()==1&&receiver()&&shift.choosing()&&!scene.tablet.drawing()){
             if(key==GLFW_KEY_LEFT||key==GLFW_KEY_RIGHT){shift.select(key==GLFW_KEY_LEFT?-1:1);return true;}
-            if(key==GLFW_KEY_ENTER){shift.answer();save();return true;}
+            if(key==GLFW_KEY_ENTER){duties.radio=true;shift.answer();save();return true;}
         }
         if(!scene.hand.placing&&instrument()>=0&&(key==GLFW_KEY_E||key==GLFW_KEY_R)){
             if(key==GLFW_KEY_E&&!useHeld){useHeld=true;instrumentUse(1,false);}
@@ -694,19 +739,6 @@ final class Expedition extends Screen {
             if(!useHeld){useHeld=true;action();}
             return true;
         }
-        if(key==GLFW_KEY_V&&!hand.placing&&hand.held!=null&&hand.held.radio()){
-            if(!transmitting){
-                transmitting=true;
-                if(!scene.radio.on||scene.radio.channel!=0)notice("Включите рацию и выберите канал 01");
-                else{
-                    var sheet=sheet(Dispatch.period(stationMinute()%1440));
-                    voice.transmission((int)day());
-                    notice(dispatch.submit(sheet,sheet.data(),true,stationMinute()));
-                    save();
-                }
-            }
-            return true;
-        }
         if((key==GLFW_KEY_G||key==GLFW_KEY_C)&&!survival.hint(this).isEmpty()){
             survival.consume(this,key==GLFW_KEY_C);return true;
         }
@@ -718,7 +750,7 @@ final class Expedition extends Screen {
         return true;
     }
     public boolean mouseClicked(double a,double b,int button){
-        if(survival.body.dead())return true;
+        if(survival.body.dead()||active&&scene.radio.sending())return true;
         if(audioPage)return super.mouseClicked(a,b,button);
         if(active&&scene.strip!=null){
             if(button==1)scene.strip.back();
@@ -766,6 +798,7 @@ final class Expedition extends Screen {
     }
     void update(double dt){
         if(!minecraft.isWindowActive()){
+            scene.radio.cancel();vHeld=false;
             rest.waitKey(false);
             if(scene.pc.active()){scene.pc.leave(this);scene.pc.progress=0;}
             if(scene.strip!=null){scene.strip.close();scene.strip=null;}
@@ -849,12 +882,16 @@ final class Expedition extends Screen {
             }
         }
         zone=nextZone;
-        if(scene.radio.on&&scene.radio.channel==0)duties.radio=true;
+        if(receiver()&&Radio.ID.equals(scene.hand.id()))duties.radio=true;
         if(scene.tablet.visible()&&!scene.tablet.turning()&&duties.page<DutyBook.PAGES&&
             (shownMinute!=stationMinute()||shownRevision!=dispatch.revision||shownCount!=scene.field.count()))
             displayPage(0);
         if(!scene.tablet.drawing()&&!scene.paper.drawing()){
-            if(day()==1){firstShift(dt);survival.voice(this,dt);}
+            if(day()==1){
+                if(!scene.radio.sending())firstShift(dt);
+                if(shift.busy()&&!receiver())voice.play("");
+                else survival.voice(this,dt);
+            }
             else voice.laterDay(this,dt);
         }
         if(System.nanoTime()-saved>10_000_000_000L)save();
@@ -900,6 +937,7 @@ final class Expedition extends Screen {
         boolean plant=inside&&x<9.5&&z>12.66&&scene.machinery.diesel.power();
         if(plant&&(target instanceof Machinery.Drive||target instanceof Machinery.Pump||
                 Math.hypot(x-3.04,z-14.8)<2.4||Math.hypot(x-3.04,z-17.57)<2.4))shift.inspect();
+        if(!receiver())return;
         var time=gameTime().toLocalTime();
         int period=Dispatch.period(time.toSecondOfDay()/60);
         boolean waiting=dispatch.pending==2;
@@ -950,8 +988,13 @@ final class Expedition extends Screen {
             g.drawCenteredString(font,"Enter   Загрузить сохранение     Esc   В меню",width/2,height/2+14,Engine.GOLD);
             return;
         }
-        boolean talking=(day()==1?shift.busy():voice.current.startsWith("D02_01")||voice.current.startsWith("D03_01")||voice.current.startsWith("D02_06")||voice.current.startsWith("D03_02")||voice.current.startsWith("GEN_RAD"))&&inventory.containsKey(Radio.ID);
-        scene.radioLift=Math.max(0,Math.min(1,scene.radioLift+(talking?1:-1)*dt*3.6));
+        if(!paused&&!bag){
+            boolean call=receiver()&&(day()==1?shift.busy()&&!shift.cue().equals("D01_06_A_001"):AndreyVoice.call(voice.current));
+            boolean speaking=call&&(day()!=1||shift.cue().contains("_A_")||shift.cue().startsWith("="));
+            scene.radio.step(dt,speaking);
+            boolean raise=call||scene.radio.sending();
+            scene.radioLift=Math.max(0,Math.min(1,scene.radioLift+(raise?1:-1)*dt*3.6));
+        }
         windAudio.station(this,dt);
         g.fill(0,0,width,height,0xff071322);g.flush();
         Matrix4f view=new Matrix4f();
@@ -1068,23 +1111,31 @@ final class Expedition extends Screen {
                     g.drawCenteredString(font,reading,width/2,height/2-26,Engine.GOLD);
                 }
             }
+            String title=h.held.item.name();
             if(h.held.radio()){
-                action+="   Колесо   Канал    V   Сводка • 01";
-                g.drawCenteredString(font,scene.radio.status(),width/2,height-80,Engine.GOLD);
+                title=scene.radio.status();
+                if(scene.radio.tuned())title+=dispatch.connected?"   •   Диспетчер":"   •   Нет связи";
+                if(scene.radio.on)action+="   Колесо   Канал    V   Удерживать";
             }
             String line=action+"    R   Поставить    Q   Убрать";
-            int w=Math.min(width-12,Math.max(font.width(line),font.width(h.held.item.name()))+14);
+            int w=Math.min(width-12,Math.max(font.width(line),font.width(title))+14);
             g.fill(6,6,w+6,34,0xc4101921);
-            g.drawString(font,font.plainSubstrByWidth(h.held.item.name(),w-10),12,11,Engine.GOLD);
-            g.drawString(font,line,12,23,0xffdeeaed);
+            g.drawString(font,font.plainSubstrByWidth(title,w-10),12,11,Engine.GOLD);
+            g.drawString(font,font.plainSubstrByWidth(line,w-10),12,23,0xffdeeaed);
         }
         overlay(g,proj,view);
         if(!paused&&!bag&&!flight&&!rest.bed())survival.overlay(this,g);
-        if(!paused&&day()==1&&!shift.busy()&&!survival.caption().isEmpty())
+        if(!paused&&!scene.radio.sending()&&day()==1&&!shift.busy()&&!survival.caption().isEmpty())
             Subtitles.draw(g,survival.caption(),width,height-76);
-        if(!paused&&day()==1&&!scene.tablet.drawing()&&shift.busy()){
-            int bottom=height-(scene.hand.held!=null&&scene.hand.held.radio()?96:76);
-            Subtitles.draw(g,shift.choosing()?shift.prompt():shift.text(),width,bottom);
+        if(!paused&&!bag&&scene.radio.sending()){
+            String tx=scene.radio.ready()?(outgoing==null?"Отпустите V • ответить":"Отпустите V • передать сводку"):"Удерживайте V…";
+            g.drawCenteredString(font,tx+"    Esc   Отмена",width/2,height-88,Engine.GOLD);
+        }else if(!paused&&!bag&&day()==1&&!receiver()&&!scene.tablet.drawing()&&(!shift.has("arrival")||shift.busy())){
+            g.drawCenteredString(font,"Для связи с Виктором включите рацию на канале 01",width/2,height-88,Engine.GOLD);
+        }else if(!paused&&day()==1&&receiver()&&!scene.tablet.drawing()&&shift.busy()){
+            int bottom=height-(scene.radioLift>0?96:76);
+            if(shift.choosing())Subtitles.prompt(g,shift.prompt(),width,bottom);
+            else Subtitles.draw(g,shift.text(),width,bottom);
         }else if(!paused&&day()>1&&!voice.current.isEmpty()){
             Subtitles.draw(g,"Андрей  ·  "+AndreyVoice.lines.get(voice.current).text(),width,height-76);
         }

@@ -55,7 +55,7 @@ final class DayOne {
     String prompt(){
         String[] list=options();
         String id=list[selected];
-        return "◀ "+(selected+1)+"/"+list.length+" ▶   "+(id.isEmpty()?"Промолчать":lines.get("D01_"+id))+"   [Enter]";
+        return "◀ "+(selected+1)+"/"+list.length+" ▶   "+(id.isEmpty()?"Промолчать":lines.get("D01_"+id))+"   [Enter / V]";
     }
     void select(int delta){selected=Math.floorMod(selected+delta,options().length);}
     void answer(){

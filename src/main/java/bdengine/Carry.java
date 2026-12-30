@@ -69,7 +69,7 @@ final class Carry {
     final Scene scene;
     Carry(Scene scene){this.scene=scene;}
     Model held;
-    Group arm,object;
+    Group arm,object,pad,switchCap,dialMark;
     boolean placing,inspect,valid;
     Spot preview;
     int turn;
@@ -78,11 +78,11 @@ final class Carry {
     double lagX,lagY,phase,stride,spin,lift,zoom;
     String id(){return held==null?"":held.item.id();}
     void close(){
-        for(Group g:new Group[]{arm,object})if(g!=null){
+        for(Group g:new Group[]{arm,object,pad,switchCap,dialMark})if(g!=null){
             if(g.mesh!=null)g.mesh.close();
             if(g.outline!=null)g.outline.close();
         }
-        arm=object=null;
+        arm=object=pad=switchCap=dialMark=null;
     }
     void equip(String id){
         close();held=scene.library.get(id);
@@ -90,7 +90,7 @@ final class Carry {
         if(held==null)return;
         arm=new Group();object=new Group();
         object.parts.addAll(held.parts);
-        if(held.radio())radioGlove();else glove(held.flashlight());
+        if(held.radio())radioGlove(false);else glove(held.flashlight());
         scene.bake(arm);scene.bake(object);
     }
     void update(double dt,double dx,double dy,double travel){
@@ -147,7 +147,12 @@ final class Carry {
         int mode=glGetUniformLocation(shader,"carry");
         if(placing&&preview!=null){
             glUniform1i(mode,valid?2:3);
-            render(shader,object,preview.matrix(held));
+            var placement=preview.matrix(held);
+            render(shader,object,placement);
+            if(held.radio()){
+                render(shader,switchCap,placement);
+                render(shader,dialMark,placement);
+            }
         }
         glClear(GL_DEPTH_BUFFER_BIT);
         glUniform1i(mode,1);
@@ -155,10 +160,13 @@ final class Carry {
         Matrix4f camera=new Matrix4f(view).invert();
         var hand=camera.mul(pose());
         Lighting.matrix(shader,"vp",new Matrix4f().perspective(1.22f,proj.m11()/proj.m00(),.01f,12).mul(view));
-        render(shader,arm,hand);
         if(held.radio()){
-            render(shader,object,radioPose(hand));
-        }else if(!held.flashlight()){
+            drawRadio(shader,view,scene.radioLift,false);
+            glUniform1i(mode,0);
+            return;
+        }
+        render(shader,arm,hand);
+        if(!held.flashlight()){
             float scale=(float)(Math.min(1.5,.205/Math.max(.001,held.size()))*(1+.26*zoom));
             var m=new Matrix4f(hand).translate(-.037f,(float)(.052+held.bounds.getYsize()*scale*.5+.004*zoom),-.012f)
                 .rotateY((float)spin).scale(scale);
@@ -166,25 +174,42 @@ final class Carry {
         }
         glUniform1i(mode,0);
     }
-    private Matrix4f radioPose(Matrix4f hand){
-        return new Matrix4f(hand).translate(-.004f,-.055f,.006f).rotateY((float)Math.PI).scale(.84f);
-    }
     void drawLeftRadio(int shader,Matrix4f view,Matrix4f proj,double lift){
         if(object==null){
             held=scene.library.get(Radio.ID);
             arm=new Group();object=new Group();object.parts.addAll(held.parts);
-            radioGlove();scene.bake(arm);scene.bake(object);
+            radioGlove(true);scene.bake(arm);scene.bake(object);
         }
-        var right=scene.hand;
-        float bob=(float)(.006*right.stride*Math.sin(right.phase));
-        var hand=new Matrix4f(view).invert().translate(-.18f,(float)(-.15-.38*(1-MenuFilm.smooth(lift)))+bob,-.48f)
-            .rotateY((float)(-.22+right.lagX)).rotateZ(.12f).scale(-1,1,1);
         glClear(GL_DEPTH_BUFFER_BIT);
         glUniform1i(glGetUniformLocation(shader,"carry"),1);
         Lighting.matrix(shader,"vp",new Matrix4f().perspective(1.22f,proj.m11()/proj.m00(),.01f,12).mul(view));
-        render(shader,arm,hand);
-        render(shader,object,radioPose(hand));
+        drawRadio(shader,view,lift,true);
         glUniform1i(glGetUniformLocation(shader,"carry"),0);
+    }
+    private void drawRadio(int shader,Matrix4f view,double call,boolean left){
+        var r=scene.radio;
+        var motion=scene.hand;
+        float side=left?-1:1, up=(float)MenuFilm.smooth(call);
+        float speak=(float)MenuFilm.smooth(r.press);
+        float bring=up*(.72f+.28f*speak);
+        float bob=(float)(.009*motion.stride*Math.sin(motion.phase)*(1-.75*bring)+.004*motion.tremor);
+        float drop=left?.52f*(1-up):(float)(.48*(1-lift)*(1-lift));
+        // Grip origin at the base of the battery. Keep the aerial clear of the sight line.
+        var grip=new Matrix4f(view).invert()
+            .translate(side*(.226f-.15f*bring)-(float)motion.lagX*.13f,
+                -.244f+.098f*bring-drop+bob+(float)motion.lagY*.10f,-.46f+.183f*bring)
+            .rotateY((float)(side*(-.63+.24*bring)+motion.lagX))
+            .rotateZ((float)(side*(.14-.20*bring)+.022*motion.tremor))
+            .rotateX((float)(-.22+.13*bring+motion.lagY)).scale(.91f);
+        var glove=new Matrix4f(grip).scale(side,1,1);
+        render(shader,arm,glove);
+        render(shader,pad,new Matrix4f(glove).translate((left?1:-1)*.0035f*speak,0,0));
+        // Mirror only the glove. The actual controls stay on the same side.
+        var device=grip.rotateY((float)Math.PI);
+        render(shader,object,device);
+        render(shader,switchCap,new Matrix4f(device).translate(.0035f*speak,0,0));
+        render(shader,dialMark,new Matrix4f(device).translate(.027f,0,0)
+            .rotateY((float)(r.dial*Math.PI/8)).translate(-.027f,0,0));
     }
     void render(int shader,Group g,Matrix4f m){
         if(g.mesh==null)return;
@@ -216,16 +241,40 @@ final class Carry {
         }
     }
     void ring(int mat,double z,double end,double r,double r2){tube(mat,z,end,r,r2,0,0,0,0,16);}
-    void radioGlove(){
-        tube(130,.075,.36,.059,.093,.027,-.04,.138,-.24,12);
-        tube(131,.045,.089,.054,.064,.019,-.026,.038,-.055,12);
-        box(133,.032,-.011,.014,.044,.092,.057,-.09);
+    private void radioGlove(boolean left){
+        var r=scene.radio;
+        switchCap=new Group();dialMark=new Group();
+        switchCap.parts.add(object.parts.get(r.keyIndex));
+        dialMark.parts.add(object.parts.get(r.dialIndex));
+        object.parts.remove(r.dialIndex);object.parts.remove(r.keyIndex);
+        scene.bake(switchCap);scene.bake(dialMark);
+        // Wrist behind the heel of the palm, four fingers curled around the back.
+        tube(130,.066,.32,.052,.083,.086,-.013,.216,-.255,12);
+        tube(131,.035,.082,.046,.057,.073,.004,.094,-.023,12);
+        tube(132,.069,.076,.056,.057,.088,-.016,.091,-.021,12);
+        box(133,.061,.041,.002,.038,.101,.063,-.12);
+        box(134,.054,.03,.028,.028,.057,.024,-.12);
         for(int i=0;i<4;i++){
-            double y=.02-i*.021;
-            box(134,.013,y,.027,.054,.018,.022,.035*i);
-            box(133,-.017,y,.022,.025,.016,.026,.08);
+            double y=.086-i*.022;
+            box(133,.029,y,-.043,.061,.021,.027,.02);
+            box(134,-.022,y,-.042,.05,.020,.023,-.035);
+            if(left&&i==0)continue;
+            box(133,-.051,y,-.019,.021,.020,.046,-.06);
+            box(134,-.05,y,.011,.018,.019,.022,.04);
+            box(133,-.04,y,.028,.024,.018,.017,.05);
         }
-        box(134,.029,.036,.007,.026,.050,.031,-.28);
+        box(133,.063,.071,.023,.027,.057,.028,.11);
+        pad=new Group();
+        var palm=arm;arm=pad;
+        if(left){
+            // The left index reaches the switch from behind.
+            box(134,-.055,.096,-.019,.021,.026,.043,-.19);
+            box(133,-.059,.108,.002,.021,.026,.023,0);
+        }else{
+            box(134,.061,.094,.013,.024,.037,.026,.15);
+            box(133,.059,.111,0,.021,.024,.026,.08);
+        }
+        arm=palm;scene.bake(pad);
     }
     void glove(boolean torch){
         tube(130,.066,.36,.069,.112,.032,-.062,.137,-.28,12);
