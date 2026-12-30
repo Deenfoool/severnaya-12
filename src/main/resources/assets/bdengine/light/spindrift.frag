@@ -17,7 +17,7 @@ float hash(vec2 p){
     a+=dot(a,a.yzx+33.33);
     return fract((a.x+a.y)*a.z);
 }
-float noise2(vec2 p){
+float driftNoise2D(vec2 p){
     vec2 i=floor(p),f=fract(p);
     f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
@@ -43,9 +43,9 @@ void main(){
     // Periodic eddies match the atmospheric clock wrap. Translation comes from transport.
     vec2 eddy=vec2(sin(.73*clockTime+seed.x),cos(.61*clockTime+seed.y));
     vec2 q=vec2(local.x*3.2,local.y*1.6)+seed+.64*eddy;
-    float curl=noise2(q*.64);
+    float curl=driftNoise2D(q*.64);
     q.y+=curl*1.3;
-    float grain=.53*noise2(q)+.32*noise2(q*vec2(2.6,3.8))+.15*noise2(q*vec2(5.,9.));
+    float grain=.53*driftNoise2D(q)+.32*driftNoise2D(q*vec2(2.6,3.8))+.15*driftNoise2D(q*vec2(5.,9.));
     float density=smoothstep(.23,.82,grain+.22*(curl-.5));
     float profile=airborne>.5?smoothstep(0.,.12,h)*(1.-smoothstep(.08,.58+.42*curl,h)):
         1.-smoothstep(.08,.99,abs(local.y+.17*(curl-.5)));
