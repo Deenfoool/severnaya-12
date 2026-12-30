@@ -173,6 +173,7 @@ final class Scene implements AutoCloseable {
         }
     }
     final Group building=new Group();
+    final SnowRelief snow=new SnowRelief();
     final List<Group> groups=new ArrayList<>();
     Lighting lighting;
     int visited,hidden,elements;
@@ -197,7 +198,7 @@ final class Scene implements AutoCloseable {
             if(intro==null)fit=new SurfaceFit();
             walk(root,IDENTITY,building,null,0,"main",true,null);
         }
-        if(intro==null)Radio.install(this);
+        if(intro==null){snow.build(this);Radio.install(this);}
         if(fit!=null){fit.apply(this);fit=null;}
         for(Group g:groups)for(Part part:g.parts){
             var item=items.get(part);
@@ -447,7 +448,8 @@ final class Scene implements AutoCloseable {
     // Sweep the player cylinder vertically in each door’s local coordinates.
     record Gap(double floor,double ceiling){}
     Gap gap(double x,double z,double stepTop){
-        double floor=Double.NEGATIVE_INFINITY,ceiling=Double.POSITIVE_INFINITY;
+        double floor=snow.height(x,z),ceiling=Double.POSITIVE_INFINITY;
+        if(floor>stepTop+.0001)return new Gap(Double.NEGATIVE_INFINITY,floor);
         for(var g:groups){
             if(g.rocker!=null)continue;
             Vec3 v=g.local(new Vec3(x,0,z),g.progress);
@@ -456,7 +458,7 @@ final class Scene implements AutoCloseable {
                 if(!p.solid||v.x<b.minX-.22||v.x>b.maxX+.22||v.z<b.minZ-.22||v.z>b.maxZ+.22)continue;
                 double dx=Math.max(0,Math.max(b.minX-v.x,v.x-b.maxX));
                 double dz=Math.max(0,Math.max(b.minZ-v.z,v.z-b.maxZ));
-                if(dx*dx+dz*dz>=.0484)continue;
+                if(dx*dx+dz*dz>=.0484||snow.terrain(p.skin))continue;
                 if(b.maxY<=stepTop+.0001)floor=Math.max(floor,b.maxY);
                 else ceiling=Math.min(ceiling,b.minY);
             }
@@ -468,9 +470,11 @@ final class Scene implements AutoCloseable {
     Gap landing(double x,double z,double expected){
         if(!Double.isFinite(expected))return null;
         var heights=new TreeSet<Double>();
+        double surfaceY=snow.height(x,z);
+        if(Math.abs(surfaceY-expected)<1.9)heights.add(surfaceY);
         for(var p:building.parts){
             var b=p.box;
-            if(p.solid&&x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&Math.abs(b.maxY-expected)<1.9)
+            if(p.solid&&!snow.terrain(p.skin)&&x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&Math.abs(b.maxY-expected)<1.9)
                 heights.add(b.maxY);
         }
         Gap best=null;
@@ -488,12 +492,12 @@ final class Scene implements AutoCloseable {
     Vector3f safeLens(Vector3f eye,Vector3f lens){
         var a=new Vec3(eye.x,eye.y,eye.z);
         var b=new Vec3(lens.x,lens.y,lens.z);
-        double length=a.distanceTo(b),nearest=length;
+        double length=a.distanceTo(b),nearest=Math.min(length,snow.hit(a,b.subtract(a).normalize(),length));
         for(Group g:groups){
             Vec3 from=g.local(a,g.progress),to=g.local(b,g.progress);
             var bounds=new AABB(from,to).inflate(.055);
             for(Part p:g.parts){
-                if(!p.box.intersects(bounds)||p.texture.endsWith("/glass"))continue;
+                if(!p.box.intersects(bounds)||snow.terrain(p.skin)||p.texture.endsWith("/glass"))continue;
                 var box=p.box.inflate(.05);
                 if(box.contains(from))return new Vector3f(eye);
                 var hit=box.clip(from,to);
@@ -503,10 +507,11 @@ final class Scene implements AutoCloseable {
         return new Vector3f(eye).lerp(lens,(float)(nearest/Math.max(.0001,length)));
     }
     boolean visible(Vec3 eye,Vec3 point){
+        if(Double.isFinite(snow.hit(eye,point.subtract(eye).normalize(),eye.distanceTo(point))))return false;
         for(Group g:groups){
             Vec3 from=g.local(eye,g.progress),to=g.local(point,g.progress);
             var bounds=new AABB(from,to).inflate(.001);
-            for(Part p:g.parts)if(p.box.intersects(bounds)&&p.box.clip(from,to).isPresent())return false;
+            for(Part p:g.parts)if(p.box.intersects(bounds)&&!snow.terrain(p.skin)&&p.box.clip(from,to).isPresent())return false;
         }
         return true;
     }
@@ -517,13 +522,19 @@ final class Scene implements AutoCloseable {
             Vec3 from=g.local(eye,g.progress),to=g.local(eye.add(dir.scale(range)),g.progress);
             var bounds=new AABB(from,to).inflate(.001);
             for(var part:g.parts){
-                if(!part.box.intersects(bounds))continue;
+                if(!part.box.intersects(bounds)||snow.terrain(part.skin))continue;
                 var p=part.box.clip(from,to);
                 if(p.isPresent()&&p.get().distanceToSqr(from)<best){
                     best=p.get().distanceToSqr(from);hit=g;cookware=meals.getOrDefault(part,"");radiator=heating.surfaces.getOrDefault(part,-1);aimed=items.get(part);reading=papers.get(part);readingPart=reading==null?null:part;
                     surface=(g==building||g.fixture!=null&&g.fixture.action.equals("desk"))&&Math.abs(p.get().y-part.box.maxY)<.0001&&dir.y<0?p.get():null;
                 }
             }
+        }
+        // Resolve the visible snow rather than the bounding box of an entire slope.
+        double snowHit=snow.hit(eye,dir,Math.sqrt(best));
+        if(Double.isFinite(snowHit)){
+            surface=eye.add(dir.scale(snowHit));best=snowHit*snowHit;hit=building;
+            cookware="";radiator=-1;aimed=null;reading=null;readingPart=null;
         }
         distance=hit==null?Double.NaN:Math.sqrt(best);
         if(distance>reach){cookware="";radiator=-1;aimed=null;surface=null;return null;}
@@ -547,11 +558,11 @@ final class Scene implements AutoCloseable {
         BufferBuilder buf=new BufferBuilder(Math.min(3200000,Math.max(8192,g.parts.size()*128)));
         buf.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
         for(Part p:g.parts){
-            if(p.texture.endsWith("/glass"))continue;
+            if(p.texture.endsWith("/glass")||snow.refined(p))continue;
             var sprite=sprites.apply(new ResourceLocation(p.texture));
             Vec3[] points=p.corners;
             // Alpha codes 60..119 select emissive painted surfaces. 254 is ordinary paint.
-            int alpha=p.skin<=-130?-p.skin:p.emitter!=null&&lampIndices.containsKey(p.emitter)?60+lampIndices.get(p.emitter):p.skin>=0?254:p.texture.endsWith("/sea_lantern")?emitter(p.circuit):255;
+            int alpha=snow.snow(p.skin)?253:p.skin<=-130?-p.skin:p.emitter!=null&&lampIndices.containsKey(p.emitter)?60+lampIndices.get(p.emitter):p.skin>=0?254:p.texture.endsWith("/sea_lantern")?emitter(p.circuit):255;
             for(int f=0;f<6;f++){
                 if(p.uv!=null&&p.uv[f]==null)continue;
                 int[] face=F[f];
@@ -581,6 +592,8 @@ final class Scene implements AutoCloseable {
                 }
             }
         }
+        if(g==building)snow.emit((point,n,u,v)->buf.vertex(point.x,point.y,point.z).uv(u,v)
+            .color(channel(n.x),channel(n.y),channel(n.z),253).endVertex());
         g.mesh=new VertexBuffer(VertexBuffer.Usage.STATIC);
         g.mesh.bind();g.mesh.upload(buf.end());VertexBuffer.unbind();
         buf.begin(VertexFormat.Mode.DEBUG_LINES,DefaultVertexFormat.POSITION);

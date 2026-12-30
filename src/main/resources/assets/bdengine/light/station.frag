@@ -154,7 +154,8 @@ void main(){
     if(lettering==0&&emission<60.){color=vec4(mix(mix(vec3(.18,.21,.23),vec3(1.,.959,.826),bulb[int(emission)]),horizon,mist),1.);return;}
     vec3 n=normalize(normal),v=normalize(eye-world);
     bool tube=lettering==0 && emission>=60. && emission<120.;
-    vec3 paint=(emission==254. || tube)?texture(skins,uv).rgb:texture(albedo,uv).rgb;
+    bool snowSurface=emission==253. && lettering==0 && carry==0;
+    vec3 paint=(emission==253. || emission==254. || tube)?texture(skins,uv).rgb:texture(albedo,uv).rgb;
     if(recorder!=0){
         vec3 local=(chartSpace*vec4(world,1.)).xyz;
         if(abs(local.y+.011)<.18 && length(local.xz)>.16){
@@ -191,6 +192,17 @@ void main(){
         color=vec4(lit,1.);
         return;
     }
+    // Continuous wind ribs in world metres. Attenuate detail before it aliases in the distance.
+    if(snowSurface){
+        float nearSnow=1.-smoothstep(14.,55.,dist);
+        vec2 p=world.xz;
+        float crosswind=p.y-.22*p.x+.32*sin(p.x*.69)+.15*sin(dot(p,vec2(.86,.61)));
+        float crest=sin(crosswind*4.2+.67*cos(p.x*.41));
+        float fine=sin(crosswind*10.4+.84*crest+.74*sin(p.x*1.14));
+        vec3 ripple=vec3(-.22+.22*cos(.69*p.x),0.,1.);
+        n=normalize(n+ripple*(.103*crest+.042*fine*nearSnow)*nearSnow);
+        paint*=.976+.024*nearSnow*crest+.026*sin(.37*p.x+.64*p.y);
+    }
     vec3 base=pow(paint,vec3(2.2));
     if(tube){
         int i=int(emission)-60;
@@ -207,6 +219,10 @@ void main(){
 
     vec3 night=mix(vec3(.0007,.001,.002),vec3(.004,.008,.018),outside)*(1.-.56*cloud);
     vec3 ambient=(night*(.78+.3*n.y)+field.rgb*.48)*mix(.68,1.,contact);
+    if(snowSurface){
+        float sky=clamp(dot(n,vec3(-.38,.36,.83)),0.,1.);
+        ambient*=mix(.72,1.34,sky)*(1.-.12*cloud);
+    }
     vec3 light=ambient,spec=vec3(0);
     if(arrival){
         vec3 p=(cabin*vec4(world,1.)).xyz;

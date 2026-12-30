@@ -107,17 +107,21 @@ final class Carry {
         preview=null;valid=false;
         if(!placing||held==null||scene.surface==null)return;
         Vec3 pt=scene.surface;
-        preview=new Spot(pt.x,pt.y+.002,pt.z,turn,scene.torch);
         AABB b=held.bounds;
         double w=(turn%2==0?b.getXsize():b.getZsize())*.5;
         double d=(turn%2==0?b.getZsize():b.getXsize())*.5;
+        double top=pt.y;
+        for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)
+            top=Math.max(top,scene.snow.height(pt.x+i*w,pt.z+j*d));
+        preview=new Spot(pt.x,top+.002,pt.z,turn,scene.torch);
+        if(top-pt.y>.055)return;
         var box=new AABB(pt.x-w,preview.y,pt.z-d,pt.x+w,preview.y+b.getYsize(),pt.z+d);
         if(box.intersects(new AABB(px-.22,feet,pz-.22,px+.22,head,pz+.22)))return;
         for(var g:scene.groups){
             var center=g.local(box.getCenter(),g.progress);
             double c=Math.abs(Math.cos(g.angle*g.progress)),s=Math.abs(Math.sin(g.angle*g.progress));
             var local=new AABB(center,center).inflate(w*c+d*s,b.getYsize()*.5,d*c+w*s);
-            for(var p:g.parts)if(p.box().intersects(local))return;
+            for(var p:g.parts)if(p.box().intersects(local)&&!scene.snow.terrain(p.skin()))return;
         }
         valid=true;
     }

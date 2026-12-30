@@ -84,6 +84,16 @@ public class Probe {
             }
             clip.frame=1388;clip.play(game,e.getGuiGraphics());e.getGuiGraphics().flush();
             var scene=game.scene=game.loading.join();game.active=true;game.spawn();
+            if(scene.paint.models.containsKey("custom:s12_42_ground0")){
+                int[] vertices={0};
+                scene.snow.emit((point,n,u,v)->{
+                    if(!Double.isFinite(point.y)||!(n.y>0))throw new AssertionError("Snow vertex");
+                    vertices[0]++;
+                });
+                if(vertices[0]==0)throw new IOException("Missing relief");
+                for(int x=-236;x<=264;x+=2)for(int z=-240;z<=260;z+=2)
+                    if(!Double.isFinite(scene.snow.height(x,z)))throw new IOException("Missing snow "+x+" "+z);
+            }
             PlantTest.main(new String[0]);
             HeatingTest.main(new String[0]);
             ConditionTest.main(new String[0]);
