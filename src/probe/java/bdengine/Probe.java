@@ -85,6 +85,9 @@ public class Probe {
             clip.frame=1388;clip.play(game,e.getGuiGraphics());e.getGuiGraphics().flush();
             var scene=game.scene=game.loading.join();game.active=true;game.spawn();
             PlantTest.main(new String[0]);
+            HeatingTest.main(new String[0]);
+            for(var wheel:scene.heating.wheels)if(wheel==null||wheel.parts.size()<2)
+                throw new IOException("Missing heating control");
             DispatchTest.main(new String[0]);
             var voices=mc.getSoundManager();
             for(String cue:AndreyVoice.lines.keySet()){

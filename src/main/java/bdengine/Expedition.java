@@ -108,6 +108,9 @@ final class Expedition extends Screen {
         if(active&&scene.pc.active()){scene.pc.wheel(delta);return true;}
         if(bag)select(selected-(int)Math.signum(delta));
         else if(active&&!paused&&!rest.active()&&!scene.hand.placing&&!scene.tablet.visible()
+                &&!scene.hand.inspect&&scene.radiator>=0&&delta!=0)
+            heatControl((int)Math.signum(delta));
+        else if(active&&!paused&&!rest.active()&&!scene.hand.placing&&!scene.tablet.visible()
                 &&target instanceof Machinery.Drive d&&Diesel.valve(d.number)&&delta!=0)
             operate(d.number,(int)Math.signum(delta));
         else if(active&&!paused&&!rest.active()&&!scene.hand.placing&&target instanceof RecorderBody.Control c&&c.type==RecorderBody.Type.DIAL)
@@ -220,6 +223,7 @@ final class Expedition extends Screen {
         try{
             Files.createDirectories(folder());
             Properties p=new Properties();
+            scene.heating.plant.save(p);
             voice.save(p);shift.save(p);dispatch.save(p);duties.save(p);
             p.setProperty("slot",Integer.toString(selected));scene.machinery.diesel.save(p);scene.radio.save(p);scene.weather.save(p);scene.field.save(p);p.setProperty("clockStart",startDate.toString());p.setProperty("elapsed",Double.toString(seconds));
             p.setProperty("tablet",Boolean.toString(scene.tablet.visible()));
@@ -255,6 +259,7 @@ final class Expedition extends Screen {
         applyLayout(scene,id,light);
         startDate=java.time.LocalDate.parse(p.getProperty("clockStart",startDate.toString()));
         seconds=Double.parseDouble(p.getProperty("elapsed","0"));
+        scene.heating.plant.load(p);
         scene.machinery.diesel.load(p);scene.radio.load(p);scene.weather.restore(p);scene.field.load(p);
         if(inventory.containsKey(scene.boardId)&&Boolean.parseBoolean(p.getProperty("tablet","false")))board(true);
         mode=Difficulty.valueOf(p.getProperty("mode"));
@@ -367,11 +372,25 @@ final class Expedition extends Screen {
         notice(message);
         save();
     }
+    private void heatControl(int delta){
+        int i=scene.radiator;
+        Heating h=scene.heating.plant;
+        if(delta==0&&i!=Heating.BOILER){
+            h.inspect(i);
+            if(h.working(i))h.inspected=true;
+        }else{
+            if(delta==0)delta=h.mode==4?-4:1;
+            h.adjust(i,delta);
+            minecraft.getSoundManager().play(StationAudio.object(delta<0?CLICK_OFF:CLICK_ON,.72f,.55f));
+        }
+        shownMinute=-1;
+        notice(h.diagnosis(i,scene.machinery.diesel.power()));
+        save();
+    }
     void use(){
         if(instrument()>=0){instrumentUse(1,false);return;}
-        if(scene.radiator&&!scene.hand.inspect){
-            duties.heat=true;shownMinute=-1;
-            notice("Осмотрел батарею и вентиль");save();return;
+        if(scene.radiator>=0&&!scene.hand.inspect){
+            heatControl(0);return;
         }
         if(scene.aimed!=null){
             var item=scene.aimed;
@@ -421,6 +440,7 @@ final class Expedition extends Screen {
             next.off.clear();next.off.addAll(scene.off);
             next.debug=scene.debug;
             Properties copy=new Properties();scene.field.save(copy);next.field.load(copy);
+            scene.heating.plant.save(copy);next.heating.plant.load(copy);
             scene.machinery.diesel.save(copy);next.machinery.diesel.load(copy);
             scene.radio.save(copy);next.radio.load(copy);
             scene.weather.save(copy);next.weather.restore(copy);next.weather.update(next.field,seconds,0,day());next.machinery.update(seconds,0,next.weather);
@@ -505,6 +525,12 @@ final class Expedition extends Screen {
                 e.time().toLocalDate().equals(gameTime().toLocalDate())&&e.reading().channel().equals("gen36_075"));
             lines=duties.lines(shift,dispatch,now,tank,inventory.containsKey(scene.boardId),
                 new boolean[]{Double.isFinite(data[0]),Double.isFinite(data[1]),Double.isFinite(data[2])});
+            if(duties.page==2){
+                lines=new ArrayList<>(lines);
+                var h=scene.heating.plant;
+                lines.add("Котёл • "+Heating.MODES[h.mode]+" • "+Math.round(h.water)+" °C");
+                lines.add("Котёл у бака • норма 65 °C");
+            }
             shownMinute=now;shownRevision=dispatch.revision;shownCount=scene.field.count();
         }else{
             scene.field.selectPage(duties.page-DutyBook.PAGES);
@@ -690,6 +716,9 @@ final class Expedition extends Screen {
             scene.pc.pointer(mx[0]/w.getScreenWidth(),my[0]/w.getScreenHeight());
             scene.pc.click(button,true);return true;
         }
+        if(button==0&&!bag&&!scene.hand.placing&&!scene.hand.inspect&&!scene.tablet.visible()&&scene.radiator>=0){
+            heatControl(0);return true;
+        }
         if(button==0&&!bag&&!scene.hand.placing&&!scene.tablet.visible()&&
             (target instanceof Machinery.Pump||target instanceof Machinery.Drive d&&!d.recorder())){
             use();return true;
@@ -731,6 +760,11 @@ final class Expedition extends Screen {
         scene.time(gameTime().toLocalTime().toSecondOfDay()+seconds%1);
         scene.weather.update(scene.field,seconds,elapsed,day(),dt);
         scene.machinery.update(seconds,dt,scene.weather,speed);
+        if(scene.heating.plant.inspected&&!duties.heat){
+            duties.heat=true;shownMinute=-1;
+            notice("Отопление проверено • батарея горячая");
+            save();
+        }
         dispatchTick(dt);
         if(scene.machinery.diesel.alarm!=null){
             notice(scene.machinery.diesel.alarm);
@@ -944,8 +978,13 @@ final class Expedition extends Screen {
             g.drawCenteredString(font,"Esc   /   Продолжить",width/2,height/2,0xffffffff);
             g.drawCenteredString(font,"Enter   /   Сохранить и выйти в меню",width/2,height/2+20,0xffdce7ed);
             g.drawCenteredString(font,"←   Время ×"+DutyBook.SPEEDS[duties.speed]+"   →",width/2,height/2+40,Engine.GOLD);
-        }else if(scene.radiator&&!scene.hand.inspect&&!scene.hand.placing){
-            g.drawCenteredString(font,"E   Проверить батарею",width/2,height-54,Engine.GOLD);
+        }else if(scene.radiator>=0&&!scene.hand.inspect&&!scene.hand.placing){
+            var h=scene.heating.plant;
+            String action=scene.radiator==Heating.BOILER?"Электрокотёл • E / колесо":"E   Проверить   •   Колесо   Вентиль";
+            if(scene.radiator==Heating.BOILER)
+                g.drawCenteredString(font,"Норма 65 °C   •   "+h.diagnosis(Heating.BOILER,scene.machinery.diesel.power()),width/2,height-77,0xffdce7ed);
+            g.drawCenteredString(font,action,width/2,height-65,Engine.GOLD);
+            g.drawCenteredString(font,h.reading(scene.radiator),width/2,height-53,0xffe6edf2);
         }else if(scene.hand.placing){
             g.drawCenteredString(font,scene.hand.valid?"ЛКМ   Поставить     Колесо   Поворот     ПКМ   Отмена":"Найдите свободное место     ПКМ   Отмена",width/2,height-54,scene.hand.valid?0xff84e6bb:0xffffb192);
         }else if(instrument()>=0){

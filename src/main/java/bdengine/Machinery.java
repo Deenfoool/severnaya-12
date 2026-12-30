@@ -57,7 +57,7 @@ final class Machinery {
         boolean drum(){return number==-56||number==-59;}
         int channel(){return number<=-59?1:0;}
         boolean interactive(){
-            if(recorder())return true;
+            if(recorder()||number>=100)return true;
             int n=number;
             return n==13||n==14||n>=19&&n<=21||n==23||n==76||n>=31&&n<=60&&(n-25)%12>=6;
         }
@@ -112,8 +112,10 @@ final class Machinery {
                 if(l.kind()==0&&!scene.missingLights.get(i)&&!scene.relocated.containsKey(i)&&!scene.off.contains(l.group()))lamps++;
             }
         }
-        diesel.demand(lamps,scene.pc.active());
+        double boiler=scene.heating.wheels[Heating.BOILER]==null?0:scene.heating.plant.requested();
+        diesel.demand(lamps,scene.pc.active(),boiler);
         diesel.tick(dt,speed);
+        scene.heating.update(scene,diesel,w,dt*speed,dt);
         if(transferSwitch!=null)transferSwitch.update(dt,diesel.transfer);
         for(Drive d:drives){
             double v=switch(d.number){

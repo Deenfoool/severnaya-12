@@ -298,7 +298,8 @@ final class Lighting implements AutoCloseable {
                 if(groups.get(i) instanceof Machinery.Drive d&&d.glass)continue;
                 matrix(main,"model",models[i]);
                 if(groups.get(i).mesh==null)continue;
-                boolean lamp=groups.get(i) instanceof Machinery.Drive led&&led.indicator&&led.value>.5;
+                boolean lamp=groups.get(i) instanceof Machinery.Drive led&&led.indicator&&led.value>.5
+                    ||groups.get(i) instanceof HeatingRig.Lamp heat&&heat.lit;
                 if(lamp)glUniform1i(glGetUniformLocation(main,"panelLight"),1);
                 boolean drum=groups.get(i) instanceof Machinery.Drive drive&&drive.drum();
                 if(drum){

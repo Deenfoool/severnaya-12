@@ -21,8 +21,9 @@ final class Diesel {
     Diesel(){
         for(int n:new int[]{31,33,35,43,45,47,57,59,76})closed[n]=true;
     }
-    void demand(int lamps,boolean computer){
-        demand=14+.18*lamps+(computer?.45:0);
+    void demand(int lamps,boolean computer){demand(lamps,computer,0);}
+    void demand(int lamps,boolean computer,double heater){
+        demand=14+heater+.18*lamps+(computer?.45:0);
     }
     private boolean supplied(int i){return litres>0&&closed[76]&&feed[i]>0;}
     private boolean line(int n){return closed[n]&&closed[n+2]&&closed[n+4];}

@@ -47,8 +47,8 @@ final class Scene implements AutoCloseable {
     Vec3 surface;
     double distance;
     Item aimed;
-    private final Set<Part> radiators=Collections.newSetFromMap(new IdentityHashMap<>());
-    boolean radiator;
+    final HeatingRig heating=new HeatingRig();
+    int radiator=-1;
     private SurfaceFit fit;
     final Map<Part,Vec3> inkSide=new IdentityHashMap<>();
     final Map<Part,String> papers=new IdentityHashMap<>();
@@ -287,7 +287,7 @@ final class Scene implements AutoCloseable {
             String switchId=null;
             if(intro==null){
                 switch(string(n,"name","")){
-                    case "07 • Трубопроводы • расходный бак" -> groups.add(machinery.pump(m));
+                    case "07 • Трубопроводы • расходный бак" -> {groups.add(machinery.pump(m));heating.install(this,m);}
                     case "04 • Самописцы • давление и температура" -> {
                         for(int i=0;i<2;i++)machinery.bodies[i]=new RecorderBody(this,m,i);
                         Machinery.box(building,m,"gray_concrete",0,2.378,-.111,2.628,.076,.058);
@@ -308,6 +308,7 @@ final class Scene implements AutoCloseable {
                 pointer=drive;
                 field.register(drive);
                 var moving=weather.bind(drive);
+                if(intro==null&&moving==null)moving=heating.valve(drive);
                 if(intro==null&&moving==null)moving=machinery.bind(drive);
                 double period=switch(drive.get("signal",drive.name())){
                     case "hour","Часовая стрелка","Часовая" -> 43200;
@@ -389,10 +390,7 @@ final class Scene implements AutoCloseable {
                     groups.add(key);
                 }else walk(q,m,group,door,depth+1,circuit,solid,lamp);
             }
-            if(switch(string(n,"name","")){
-                case "Чугунная батарея","Вентиль отопления","Кран отопления","Кран батареи" -> true;
-                default -> false;
-            })radiators.addAll(group.parts.subList(firstPart,group.parts.size()));
+            if(intro==null)heating.bind(string(n,"name",""),group,firstPart);
             if(fit!=null&&pointer!=null)fit.track(pointer,group.parts.subList(firstPart,group.parts.size()));
             if("screen".equals(type)&&"polus90".equals(string(props,"id",""))&&group.parts.size()>firstPart)
                 pc.screen(group.parts.get(firstPart),Float.parseFloat(string(props,"interactionRange","1.45")));
@@ -506,7 +504,7 @@ final class Scene implements AutoCloseable {
         return true;
     }
     Group aim(Vec3 eye,Vec3 dir,double range){
-        radiator=false;double reach=range;range=Math.max(2.25,range);
+        radiator=-1;double reach=range;range=Math.max(2.25,range);
         readingPart=null;reading=null;aimed=null;surface=null;double best=range*range;Group hit=null;
         for(Group g:groups){
             Vec3 from=g.local(eye,g.progress),to=g.local(eye.add(dir.scale(range)),g.progress);
@@ -515,13 +513,14 @@ final class Scene implements AutoCloseable {
                 if(!part.box.intersects(bounds))continue;
                 var p=part.box.clip(from,to);
                 if(p.isPresent()&&p.get().distanceToSqr(from)<best){
-                    best=p.get().distanceToSqr(from);hit=g;radiator=radiators.contains(part);aimed=items.get(part);reading=papers.get(part);readingPart=reading==null?null:part;
+                    best=p.get().distanceToSqr(from);hit=g;radiator=heating.surfaces.getOrDefault(part,-1);aimed=items.get(part);reading=papers.get(part);readingPart=reading==null?null:part;
                     surface=(g==building||g.fixture!=null&&g.fixture.action.equals("desk"))&&Math.abs(p.get().y-part.box.maxY)<.0001&&dir.y<0?p.get():null;
                 }
             }
         }
         distance=hit==null?Double.NaN:Math.sqrt(best);
-        if(distance>reach){radiator=false;aimed=null;surface=null;return null;}
+        if(distance>reach){radiator=-1;aimed=null;surface=null;return null;}
+        if(radiator>=0)return null;
         if(hit instanceof Machinery.Drive d&&d.interactive())return d;
         if(hit instanceof Machinery.Pump)return hit;
         if(hit instanceof RecorderBody.Control)return hit;
