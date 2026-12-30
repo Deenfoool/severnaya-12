@@ -43,8 +43,9 @@ void main(){
     // Periodic eddies match the atmospheric clock wrap. Translation comes from transport.
     vec2 eddy=vec2(sin(.73*clockTime+seed.x),cos(.61*clockTime+seed.y));
     vec2 q=vec2(local.x*3.2,local.y*1.6)+seed+.64*eddy;
-    float curl=driftNoise2D(q*.64);
-    q.y+=curl*1.3;
+    vec2 gradient;
+    float curl=.5+.5*psrdnoise(q*.64,vec2(0),.55*clockTime,gradient);
+    q+=vec2(gradient.y,-gradient.x)*(.07+.07*strength);
     float grain=.53*driftNoise2D(q)+.32*driftNoise2D(q*vec2(2.6,3.8))+.15*driftNoise2D(q*vec2(5.,9.));
     float density=smoothstep(.23,.82,grain+.22*(curl-.5));
     float profile=airborne>.5?smoothstep(0.,.12,h)*(1.-smoothstep(.08,.58+.42*curl,h)):

@@ -13,6 +13,7 @@ import static org.lwjgl.opengl.GL33C.*;
 
 final class Lighting implements AutoCloseable {
     final Scene scene;
+    final StationPost post=new StationPost();
     record Light(Matrix4f projection,float x,float y,float z,float energy,int kind,
         Vector3f direction,Vector3f tint,float radius,boolean shadow,boolean flicker,String group){}
     void lamp(LevelData.Marker mark){
@@ -70,7 +71,12 @@ final class Lighting implements AutoCloseable {
     }
     static int shader(int type,String src){
         int id=glCreateShader(type);
-        glShaderSource(id,src);glCompileShader(id);
+        // Supply a terminated native string, including for concatenated shader libraries.
+        var code=org.lwjgl.system.MemoryUtil.memUTF8(src);
+        try(var stack=org.lwjgl.system.MemoryStack.stackPush()){
+            glShaderSource(id,stack.pointers(org.lwjgl.system.MemoryUtil.memAddress(code)),(java.nio.IntBuffer)null);
+        }finally{org.lwjgl.system.MemoryUtil.memFree(code);}
+        glCompileShader(id);
         if(glGetShaderi(id,GL_COMPILE_STATUS)==0){
             String error=glGetShaderInfoLog(id);glDeleteShader(id);throw new IllegalStateException(error);
         }
@@ -102,7 +108,8 @@ final class Lighting implements AutoCloseable {
             depth=program("#version 330 core\nlayout(location=0) in vec3 pos; uniform mat4 mvp;void main(){gl_Position=mvp*vec4(pos,1);}",
                           "#version 330 core\nvoid main(){}");
             night=program("#version 330 core\nout vec2 pos;void main(){pos=vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1);gl_Position=vec4(pos,0,1);}",source("night.frag"));
-            spindrift=program(source("spindrift.vert"),source("spindrift.frag"));
+            spindrift=program(source("spindrift.vert"),source("spindrift.frag").replace("#version 330 core","#version 330 core\n"+source("psrdnoise2.glsl")));
+            post.init();
             flakes=program(source("snow.vert"),source("snow.frag"));
             main=program(source("station.vert"),source("station.frag"));
             wire=program("#version 330 core\nlayout(location=0) in vec3 pos; uniform mat4 mvp;void main(){gl_Position=mvp*vec4(pos,1);}",
@@ -360,6 +367,8 @@ final class Lighting implements AutoCloseable {
             glUniform1i(glGetUniformLocation(main,"instrumentGlass"),0);
             RenderSystem.depthMask(true);RenderSystem.disableBlend();
             scene.water.draw(scene,view,proj);
+            post.draw(old,vp,bounce.vao,view,proj,beam,lights.size(),ROWS,haze,weather.skyTime);
+            glUseProgram(main);
             scene.paper.draw(main,view,proj);
             if(scene.machinery.diesel.power())scene.pc.draw(view,proj);
             glUseProgram(main);
@@ -491,6 +500,7 @@ final class Lighting implements AutoCloseable {
     public void close(){
         if(heightMap!=0)glDeleteTextures(heightMap);
         if(spindrift!=0)glDeleteProgram(spindrift);
+        post.close();
         if(chartTexture!=0)glDeleteTextures(chartTexture);
         if(bounce!=null)bounce.close();glDeleteSamplers(raw);
         glDeleteFramebuffers(frame);glDeleteTextures(atlas);glDeleteTextures(skins);if(wire!=0)glDeleteProgram(wire);

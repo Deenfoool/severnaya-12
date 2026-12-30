@@ -131,7 +131,8 @@ vec3 chartInk(vec3 local){
 void main(){
     if(instrumentGlass){
         float edge=1.-abs(dot(normalize(normal),normalize(eye-world)));
-        color=vec4(.45,.62,.71,.038+.21*pow(clamp(edge,0.,1.),3.));
+        float fresnel=.04+.96*pow(clamp(edge,0.,1.),5.);
+        color=vec4(mix(vec3(.30,.44,.49),vec3(.69,.78,.85),fresnel),.022+.48*fresnel);
         return;
     }
     if(carry>=2){
@@ -154,7 +155,7 @@ void main(){
     vec3 n=normalize(normal),v=normalize(eye-world);
     bool tube=lettering==0 && emission>=60. && emission<120.;
     bool snowSurface=emission==253. && lettering==0 && carry==0;
-    vec3 paint=(emission==253. || emission==254. || tube)?texture(skins,uv).rgb:texture(albedo,uv).rgb;
+    vec3 paint=(emission==252. || emission==253. || emission==254. || tube)?texture(skins,uv).rgb:texture(albedo,uv).rgb;
     if(recorder!=0){
         vec3 local=(chartSpace*vec4(world,1.)).xyz;
         if(abs(local.y+.011)<.18 && length(local.xz)>.16){
@@ -260,12 +261,13 @@ void main(){
         float nv=max(.025,dot(n,v));
         vec3 h=normalize(l+v);
         float nh=max(0.,dot(n,h));
-        float rough=n.y>.9?.47:(n.y<-.9?.91:.73);
+        float rough=emission==252.?.23:emission==251.?.34:snowSurface?.72:n.y>.9?.52:.76;
         float a2=rough*rough*rough*rough;
         float d=nh*nh*(a2-1.)+1.;
         float D=a2/(3.14159*d*d);
         float G=.5/max(.001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
-        float F=.034+.966*pow(1.-clamp(dot(h,v),0.,1.),5.);
+        vec3 f0=emission==251.?mix(vec3(.48),paint,.5):vec3(emission==252.?.018:.034);
+        vec3 F=f0+(1.-f0)*pow(1.-clamp(dot(h,v),0.,1.),5.);
         spec+=radiance*nl*D*G*F;
     }
     if(flash>0.){
@@ -275,14 +277,27 @@ void main(){
         vec3 power=flash>1.5?vec3(6.,4.,1.95):vec3(16.,15.2,12.8)*spot;
         float nl=max(0.,dot(n,-normalize(delta)));
         if(nl>0. && (spot>0.||flash>1.5))
-            light+=power*nl*torchShadow(n,nl)/(1.+dot(delta,delta));
+            {
+                vec3 radiance=power*torchShadow(n,nl)/(1.+dot(delta,delta));
+                light+=radiance*nl;
+                if(emission==251.||emission==252.){
+                    vec3 halfVector=normalize(v-normalize(delta));
+                    float nh=max(0.,dot(n,halfVector)),nv=max(.04,dot(n,v));
+                    float a2=emission==251.?.014:.004;
+                    float denom=1.+nh*nh*(a2-1.);
+                    float distribution=a2/(3.14159*denom*denom);
+                    float fresnel=emission==251.?.48:.018;
+                    fresnel+=(1.-fresnel)*pow(1.-clamp(dot(v,halfVector),0.,1.),5.);
+                    spec+=radiance*nl*distribution*fresnel/(4.*max(.05,nl*nv));
+                }
+            }
     }
     if(lettering==1){
         // Matt ink and enamel scatter diffuse light without a specular hotspot.
         spec=vec3(0.);
         light=min(light,vec3(1.15));
     }
-    vec3 hdr=(base*light+spec)*exposure;
+    vec3 hdr=(base*light*(emission==251.?.45:1.)+spec)*exposure;
     vec3 mapped=hdr*(1.+hdr*.14)/(1.+hdr);
     vec3 result=pow(max(mapped,vec3(0.)),vec3(1./2.2));
     color=vec4(mix(result,horizon,mist),alpha);

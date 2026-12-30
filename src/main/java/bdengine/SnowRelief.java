@@ -37,6 +37,7 @@ final class SnowRelief {
     private final BitSet ground=new BitSet(),banks=new BitSet(),ice=new BitSet();
     private final Set<Part> refined=Collections.newSetFromMap(new IdentityHashMap<>());
     boolean terrain(int skin){return skin>=0&&(ground.get(skin)||banks.get(skin)||ice.get(skin));}
+    boolean frozen(int skin){return skin>=0&&ice.get(skin);}
     boolean snow(int skin){return skin>=0&&(ground.get(skin)||banks.get(skin));}
     boolean refined(Part p){return refined.contains(p);}
     // The top face may be sheared. Project onto its two local axes before interpolating.

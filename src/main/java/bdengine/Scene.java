@@ -566,7 +566,7 @@ final class Scene implements AutoCloseable {
             var sprite=sprites.apply(new ResourceLocation(p.texture));
             Vec3[] points=p.corners;
             // Alpha codes 60..119 select emissive painted surfaces. 254 is ordinary paint.
-            int alpha=snow.snow(p.skin)?253:p.skin<=-130?-p.skin:p.emitter!=null&&lampIndices.containsKey(p.emitter)?60+lampIndices.get(p.emitter):p.skin>=0?254:p.texture.endsWith("/sea_lantern")?emitter(p.circuit):255;
+            int alpha=snow.frozen(p.skin)?252:snow.snow(p.skin)?253:p.skin<=-130?-p.skin:p.emitter!=null&&lampIndices.containsKey(p.emitter)?60+lampIndices.get(p.emitter):p.skin>=0?254:p.texture.endsWith("/sea_lantern")?emitter(p.circuit):p.texture.endsWith("/iron_block")||p.texture.endsWith("/copper_block")?251:255;
             for(int f=0;f<6;f++){
                 if(p.uv!=null&&p.uv[f]==null)continue;
                 int[] face=F[f];
