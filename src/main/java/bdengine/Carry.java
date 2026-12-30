@@ -74,6 +74,7 @@ final class Carry {
     Spot preview;
     int turn;
     double swing;
+    double tremor;
     double lagX,lagY,phase,stride,spin,lift,zoom;
     String id(){return held==null?"":held.item.id();}
     void close(){
@@ -122,12 +123,12 @@ final class Carry {
     }
     // Local -Z follows the barrel. Both the lens and the light use this exact pose.
     Matrix4f pose(){
-        float x=(float)(.226+.009*stride*Math.sin(phase)-.23*lagX);
-        float y=(float)(-.171+.006*stride*Math.sin(2*phase)+.23*lagY-.23*(1-lift)*(1-lift));
+        float x=(float)(.226+.006*tremor+.009*stride*Math.sin(phase)-.23*lagX);
+        float y=(float)(-.171+.004*tremor+.006*stride*Math.sin(2*phase)+.23*lagY-.23*(1-lift)*(1-lift));
         float strike=(float)Math.sin(swing*Math.PI);
         return new Matrix4f().translation(x-(float)(.158*zoom),y-(float)(.017*zoom),-.436f-.13f*strike)
             .rotateY((float)(.088+lagX-.009*stride*Math.sin(phase))).rotateX((float)(.067+lagY+.007*stride*Math.sin(2*phase)-.45*strike))
-            .rotateZ((float)(-.07+lagX*.4+.025*stride*Math.sin(phase)));
+            .rotateZ((float)(-.07+.028*tremor+lagX*.4+.025*stride*Math.sin(phase)));
     }
     record Beam(Vector3f origin,Vector3f dir,Matrix4f projection,boolean spot){}
     Beam beam(Matrix4f view){

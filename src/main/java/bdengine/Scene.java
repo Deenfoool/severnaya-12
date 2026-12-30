@@ -49,6 +49,8 @@ final class Scene implements AutoCloseable {
     Item aimed;
     final HeatingRig heating=new HeatingRig();
     int radiator=-1;
+    String cookware="";
+    private final Map<Part,String> meals=new IdentityHashMap<>();
     private SurfaceFit fit;
     final Map<Part,Vec3> inkSide=new IdentityHashMap<>();
     final Map<Part,String> papers=new IdentityHashMap<>();
@@ -104,6 +106,7 @@ final class Scene implements AutoCloseable {
             Part moved=Carry.transform(part,transform);
             building.parts.add(moved);
             items.put(moved,item);
+            if(meals.containsKey(part))meals.put(moved,meals.get(part));
             if(originals.containsKey(part))papers.put(moved,originals.get(part));
             if(inkSide.containsKey(part)){
                 var v=transform.transformDirection(inkSide.get(part).toVector3f());
@@ -340,6 +343,8 @@ final class Scene implements AutoCloseable {
             if("clipboard".equals(string(props,"tool",string(props,"documentAction",""))))boardId=string(n,"uuid","");
             boolean pick=type.equals("pickup")||collision.equals("pickup");
             String label=string(n,"name","Предмет");
+            boolean kitchen=string(props,"id","").startsWith("kitchen_");
+            if(kitchen&&Set.of("Ломтик хлеба","Солонка","Ложка","Эмалированная кружка").contains(label))pick=true;
             int firstLight=lightViews, firstControl=markers.size();
             if(type.equals("light")){
                 lamp=n;
@@ -390,6 +395,8 @@ final class Scene implements AutoCloseable {
                     groups.add(key);
                 }else walk(q,m,group,door,depth+1,circuit,solid,lamp);
             }
+            if(kitchen&&(label.equals("Чайник")||label.equals("Кастрюля")))
+                for(int j=firstPart;j<group.parts.size();j++)meals.put(group.parts.get(j),label);
             if(intro==null)heating.bind(string(n,"name",""),group,firstPart);
             if(fit!=null&&pointer!=null)fit.track(pointer,group.parts.subList(firstPart,group.parts.size()));
             if("screen".equals(type)&&"polus90".equals(string(props,"id",""))&&group.parts.size()>firstPart)
@@ -504,7 +511,7 @@ final class Scene implements AutoCloseable {
         return true;
     }
     Group aim(Vec3 eye,Vec3 dir,double range){
-        radiator=-1;double reach=range;range=Math.max(2.25,range);
+        cookware="";radiator=-1;double reach=range;range=Math.max(2.25,range);
         readingPart=null;reading=null;aimed=null;surface=null;double best=range*range;Group hit=null;
         for(Group g:groups){
             Vec3 from=g.local(eye,g.progress),to=g.local(eye.add(dir.scale(range)),g.progress);
@@ -513,13 +520,13 @@ final class Scene implements AutoCloseable {
                 if(!part.box.intersects(bounds))continue;
                 var p=part.box.clip(from,to);
                 if(p.isPresent()&&p.get().distanceToSqr(from)<best){
-                    best=p.get().distanceToSqr(from);hit=g;radiator=heating.surfaces.getOrDefault(part,-1);aimed=items.get(part);reading=papers.get(part);readingPart=reading==null?null:part;
+                    best=p.get().distanceToSqr(from);hit=g;cookware=meals.getOrDefault(part,"");radiator=heating.surfaces.getOrDefault(part,-1);aimed=items.get(part);reading=papers.get(part);readingPart=reading==null?null:part;
                     surface=(g==building||g.fixture!=null&&g.fixture.action.equals("desk"))&&Math.abs(p.get().y-part.box.maxY)<.0001&&dir.y<0?p.get():null;
                 }
             }
         }
         distance=hit==null?Double.NaN:Math.sqrt(best);
-        if(distance>reach){radiator=-1;aimed=null;surface=null;return null;}
+        if(distance>reach){cookware="";radiator=-1;aimed=null;surface=null;return null;}
         if(radiator>=0)return null;
         if(hit instanceof Machinery.Drive d&&d.interactive())return d;
         if(hit instanceof Machinery.Pump)return hit;

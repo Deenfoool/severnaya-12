@@ -45,6 +45,7 @@ final class AndreyVoice {
     private int day;
     private boolean inside,power;
     private double remaining;
+    boolean mark(String id){return lines.containsKey(id)&&heard.add(id);}
     private void once(String id){
         if(heard.add(id))pending.addLast(id);
     }
@@ -71,6 +72,10 @@ final class AndreyVoice {
             if(!power&&powered&&heard.contains("D03_03_A_001"))once("D03_03_A_007");
         }
         inside=indoors;power=powered;
+        if(remaining<=0&&pending.isEmpty()){
+            String remark=g.survival.remark();
+            if(!remark.isEmpty())once(remark);
+        }
         if(remaining<=0){play(pending.isEmpty()?"":pending.removeFirst());remaining=duration(current)+.22;}
         remaining-=dt;
     }

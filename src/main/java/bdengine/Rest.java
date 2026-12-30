@@ -25,11 +25,18 @@ final class Rest {
         double end=Duration.between(game.startDate.atTime(3,16),target).getSeconds();
         while(game.seconds<end){
             double step=Math.min(15,end-game.seconds);
+            double previous=game.survival.body.temperature;
             game.seconds+=step;
             game.scene.weather.update(game.scene.field,game.seconds,step,game.day());
             game.scene.machinery.update(game.seconds,step,game.scene.weather);
             game.dispatchTick(step);
+            game.survival.advance(game,step,bed());
+            if(game.survival.body.temperature<35&&game.survival.body.temperature<=previous){
+                if(bed())game.survival.body.wake();
+                leaving=true;game.notice("Слишком холодно. Надо согреться");return;
+            }
         }
+        if(bed())game.survival.body.wake();
         game.scene.time(target.toLocalTime().toSecondOfDay());
         game.save();
     }
@@ -42,14 +49,15 @@ final class Rest {
     boolean desk(){return active()&&focus.action.equals("desk");}
     void begin(Expedition game,Fixture f){
         if(active()||game.flight)return;
-        if(f.action.equals("bed")&&game.gameTime().toLocalTime().isBefore(NIGHT)){
+        boolean late=game.day()>1&&game.gameTime().getHour()<7;
+        if(f.action.equals("bed")&&!late&&game.gameTime().toLocalTime().isBefore(NIGHT)){
             game.notice("Спать можно с 22:10   ·   Сейчас "+game.gameTime().toLocalTime().withSecond(0).withNano(0));return;
         }
         var a=f.anchor;
         AABB box=null;
         for(var part:a.owner().parts)box=box==null?part.box():box.minmax(part.box());
         if(box==null)return;
-        wake=game.gameTime().toLocalDate().plusDays(1).atTime(7,0);
+        wake=game.gameTime().toLocalDate().plusDays(late?0:1).atTime(7,0);
         waitKey(false);focus=f;elapsed=blend=turn=nod=0;leaving=slept=false;
         var center=box.getCenter();
         var dir=LevelData.transform(a.parent(),a.number("lookX",0),0,a.number("lookZ",1)).subtract(a.pos()).normalize();
@@ -84,7 +92,7 @@ final class Rest {
         if(bed()&&!leaving){
             if(!slept&&elapsed>=2.55){
                 advanceTo(game,wake);
-                slept=true;
+                slept=!leaving;
             }
             if(elapsed>=4.2)leaving=true;
         }

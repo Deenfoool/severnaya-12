@@ -984,5 +984,6 @@
         "name": "bdengine:andrey/gen_self_a_012"
       }
     ]
-  }
+  },
+  "breath": {"sounds": [{"name": "bdengine:breath", "preload": true}]}
 }

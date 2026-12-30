@@ -70,6 +70,7 @@ final class Expedition extends Screen {
     final Map<String,Carry.Spot> placed=new LinkedHashMap<>();
     int selected;
     boolean actionHeld;
+    final Survival survival=new Survival();
     final Rest rest=new Rest();
     final WindAudio windAudio=new WindAudio();
     final Hotbar hotbar=new Hotbar();
@@ -101,6 +102,7 @@ final class Expedition extends Screen {
         bag=false;capture(true);save();
     }
     public boolean mouseScrolled(double x,double y,double delta){
+        if(survival.body.dead())return true;
         if(active&&!paused&&scene.strip!=null){
             scene.strip.step(-(int)Math.signum(delta)*(key(GLFW_KEY_LEFT_CONTROL)>0?60:key(GLFW_KEY_LEFT_SHIFT)>0?10:1));return true;
         }
@@ -134,6 +136,7 @@ final class Expedition extends Screen {
     }
     void applyLayout(Scene next,String id,boolean light){
         var removed=new HashSet<>(inventory.keySet());
+        removed.addAll(survival.body.eaten);
         removed.addAll(placed.keySet());
         next.removeItems(removed);
         placed.forEach(next::place);
@@ -218,12 +221,13 @@ final class Expedition extends Screen {
         glfwGetCursorPos(win(),mx,my);
         prev=System.nanoTime();
     }
+    private Path safe(){return file.resolveSibling(file.getFileName()+".safe");}
     void save(){
-        if(!active)return;
+        if(!active||survival.body.dead())return;
         try{
             Files.createDirectories(folder());
             Properties p=new Properties();
-            scene.heating.plant.save(p);
+            survival.body.save(p);scene.heating.plant.save(p);
             voice.save(p);shift.save(p);dispatch.save(p);duties.save(p);
             p.setProperty("slot",Integer.toString(selected));scene.machinery.diesel.save(p);scene.radio.save(p);scene.weather.save(p);scene.field.save(p);p.setProperty("clockStart",startDate.toString());p.setProperty("elapsed",Double.toString(seconds));
             p.setProperty("tablet",Boolean.toString(scene.tablet.visible()));
@@ -241,7 +245,9 @@ final class Expedition extends Screen {
             p.setProperty("torch",Boolean.toString(scene.torch));
             Path tmp=file.resolveSibling(file.getFileName()+".tmp");
             try(var out=Files.newOutputStream(tmp)){p.store(out,"S12 v23");}
+            if(survival.body.danger()&&Files.exists(file)&&!Files.exists(safe()))Files.copy(file,safe());
             Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);
+            if(!survival.body.danger())Files.deleteIfExists(safe());
             saved=System.nanoTime();
         }catch(IOException e){fault="Не удалось сохранить игру";e.printStackTrace();}
     }
@@ -249,7 +255,7 @@ final class Expedition extends Screen {
         var p=new Properties();
         try(var in=Files.newInputStream(file)){p.load(in);}
         for(int i=0;p.containsKey("item."+i);i++)inventory.put(p.getProperty("item."+i),p.getProperty("label."+i,"Предмет"));
-        voice.load(p);shift.load(p);dispatch.load(p);duties.load(p);
+        survival.body.load(p);voice.load(p);shift.load(p);dispatch.load(p);duties.load(p);
         select(Integer.parseInt(p.getProperty("slot","0")));
         placed.clear();
         for(String key:p.stringPropertyNames())if(key.startsWith("placed."))placed.put(key.substring(7),Carry.Spot.decode(p.getProperty(key)));
@@ -492,6 +498,7 @@ final class Expedition extends Screen {
         if(key==GLFW_KEY_F)torchHeld=false;
         if(key==GLFW_KEY_R||key==GLFW_KEY_Q)actionHeld=false;
         if(key==GLFW_KEY_T){rest.waitKey(false);waitHeld=false;}
+        if(key==GLFW_KEY_G||key==GLFW_KEY_C)survival.release();
         if(key==GLFW_KEY_V)transmitting=false;
         if(key==GLFW_KEY_E)useHeld=false;
         return super.keyReleased(key,scan,mods);
@@ -580,6 +587,11 @@ final class Expedition extends Screen {
         return super.mouseReleased(a,b,button);
     }
     public boolean keyPressed(int key,int scan,int mods){
+        if(active&&survival.body.dead()){
+            if(key==GLFW_KEY_ENTER)minecraft.setScreen(new Expedition(null,true));
+            else if(key==GLFW_KEY_ESCAPE)menu();
+            return true;
+        }
         if(audioPage){
             if(key==GLFW_KEY_ESCAPE){closeAudio();return true;}
             return super.keyPressed(key,scan,mods);
@@ -695,6 +707,9 @@ final class Expedition extends Screen {
             }
             return true;
         }
+        if((key==GLFW_KEY_G||key==GLFW_KEY_C)&&!survival.hint(this).isEmpty()){
+            survival.consume(this,key==GLFW_KEY_C);return true;
+        }
         if(key==GLFW_KEY_F6)toggleFlight();
         if(key==GLFW_KEY_F7)markers=!markers;
         if(key==GLFW_KEY_F8)scene.debug=!scene.debug;
@@ -703,6 +718,7 @@ final class Expedition extends Screen {
         return true;
     }
     public boolean mouseClicked(double a,double b,int button){
+        if(survival.body.dead())return true;
         if(audioPage)return super.mouseClicked(a,b,button);
         if(active&&scene.strip!=null){
             if(button==1)scene.strip.back();
@@ -760,6 +776,13 @@ final class Expedition extends Screen {
         scene.time(gameTime().toLocalTime().toSecondOfDay()+seconds%1);
         scene.weather.update(scene.field,seconds,elapsed,day(),dt);
         scene.machinery.update(seconds,dt,scene.weather,speed);
+        survival.advance(this,elapsed,false);
+        if(survival.body.dead()){
+            try{if(Files.exists(safe()))Files.move(safe(),file,StandardCopyOption.REPLACE_EXISTING);}
+            catch(IOException e){e.printStackTrace();}
+            return;
+        }
+        survival.effects(this,dt);
         if(scene.heating.plant.inspected&&!duties.heat){
             duties.heat=true;shownMinute=-1;
             notice("Отопление проверено • батарея горячая");
@@ -792,7 +815,7 @@ final class Expedition extends Screen {
         double oldYaw=yaw,oldPitch=pitch,oldX=x,oldZ=z;
         yaw+=(mx[0]-ox)*sensitivity;pitch=Math.max(-1.51,Math.min(1.51,pitch-(my[0]-oy)*sensitivity));
         double f=key(GLFW_KEY_W)-key(GLFW_KEY_S),r=key(GLFW_KEY_D)-key(GLFW_KEY_A);
-        double step=dt*(!flight&&crouch>.05?1.18:key(GLFW_KEY_LEFT_SHIFT)>0?4.1:2.55)/Math.max(1,Math.hypot(f,r));
+        double step=dt*(flight?1:survival.body.pace())*(!flight&&crouch>.05?1.18:key(GLFW_KEY_LEFT_SHIFT)>0?4.1:2.55)/Math.max(1,Math.hypot(f,r));
         double nx=x+(Math.sin(yaw)*f+Math.cos(yaw)*r)*step,nz=z+(-Math.cos(yaw)*f+Math.sin(yaw)*r)*step;
         if(flight){
             x=nx;z=nz;heightEye+=dt*3*(key(GLFW_KEY_SPACE)-key(GLFW_KEY_LEFT_CONTROL));
@@ -831,7 +854,7 @@ final class Expedition extends Screen {
             (shownMinute!=stationMinute()||shownRevision!=dispatch.revision||shownCount!=scene.field.count()))
             displayPage(0);
         if(!scene.tablet.drawing()&&!scene.paper.drawing()){
-            if(day()==1){firstShift(dt);voice.play(shift.cue());}
+            if(day()==1){firstShift(dt);survival.voice(this,dt);}
             else voice.laterDay(this,dt);
         }
         if(System.nanoTime()-saved>10_000_000_000L)save();
@@ -919,12 +942,21 @@ final class Expedition extends Screen {
             active=true;save();capture(true);
         }
         refresh();
-        if(!paused&&!bag)update(dt);
+        if(!paused&&!bag&&!survival.body.dead())update(dt);
+        if(survival.body.dead()){
+            windAudio.close();voice.play("");
+            g.fill(0,0,width,height,0xff04070a);
+            g.drawCenteredString(font,"Андрей погиб от переохлаждения",width/2,height/2-14,0xffdae4ec);
+            g.drawCenteredString(font,"Enter   Загрузить сохранение     Esc   В меню",width/2,height/2+14,Engine.GOLD);
+            return;
+        }
         boolean talking=(day()==1?shift.busy():voice.current.startsWith("D02_01")||voice.current.startsWith("D03_01")||voice.current.startsWith("D02_06")||voice.current.startsWith("D03_02")||voice.current.startsWith("GEN_RAD"))&&inventory.containsKey(Radio.ID);
         scene.radioLift=Math.max(0,Math.min(1,scene.radioLift+(talking?1:-1)*dt*3.6));
         windAudio.station(this,dt);
         g.fill(0,0,width,height,0xff071322);g.flush();
-        Matrix4f view=new Matrix4f().rotateX((float)-pitch).rotateY((float)yaw).translate((float)-x,(float)-heightEye,(float)-z);
+        Matrix4f view=new Matrix4f();
+        if(!flight&&!scene.pc.active()&&!rest.active())survival.view(view);
+        view.rotateX((float)-pitch).rotateY((float)yaw).translate((float)-x,(float)-heightEye,(float)-z);
         rest.camera(this,view);
         boolean binocular=scene.hand.inspect&&scene.hand.held.binocular();
         float fov=(float)Math.toRadians(minecraft.options.fov().get());
@@ -978,6 +1010,10 @@ final class Expedition extends Screen {
             g.drawCenteredString(font,"Esc   /   Продолжить",width/2,height/2,0xffffffff);
             g.drawCenteredString(font,"Enter   /   Сохранить и выйти в меню",width/2,height/2+20,0xffdce7ed);
             g.drawCenteredString(font,"←   Время ×"+DutyBook.SPEEDS[duties.speed]+"   →",width/2,height/2+40,Engine.GOLD);
+            g.drawCenteredString(font,survival.body.state(),width/2,height/2-54,0xffadc8da);
+        }else if(!survival.hint(this).isEmpty()){
+            g.drawCenteredString(font,survival.hint(this),width/2,height-65,Engine.GOLD);
+            if(scene.aimed!=null)g.drawCenteredString(font,"E   Взять",width/2,height-53,0xffeee6d4);
         }else if(scene.radiator>=0&&!scene.hand.inspect&&!scene.hand.placing){
             var h=scene.heating.plant;
             String action=scene.radiator==Heating.BOILER?"Электрокотёл • E / колесо":"E   Проверить   •   Колесо   Вентиль";
@@ -1043,6 +1079,9 @@ final class Expedition extends Screen {
             g.drawString(font,line,12,23,0xffdeeaed);
         }
         overlay(g,proj,view);
+        if(!paused&&!bag&&!flight&&!rest.bed())survival.overlay(this,g);
+        if(!paused&&day()==1&&!shift.busy()&&!survival.caption().isEmpty())
+            Subtitles.draw(g,survival.caption(),width,height-76);
         if(!paused&&day()==1&&!scene.tablet.drawing()&&shift.busy()){
             int bottom=height-(scene.hand.held!=null&&scene.hand.held.radio()?96:76);
             Subtitles.draw(g,shift.choosing()?shift.prompt():shift.text(),width,bottom);
