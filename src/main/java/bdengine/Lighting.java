@@ -60,7 +60,7 @@ final class Lighting implements AutoCloseable {
     }
     static final int SIZE=1024,COLS=8;
     final int ROWS;
-    int skins,wire,night,flakes;
+    int skins,wire,night,flakes,spindrift;
     int atlas,frame,depth,main;
     double[] previous;
     static String source(String name)throws IOException{
@@ -102,6 +102,7 @@ final class Lighting implements AutoCloseable {
             depth=program("#version 330 core\nlayout(location=0) in vec3 pos; uniform mat4 mvp;void main(){gl_Position=mvp*vec4(pos,1);}",
                           "#version 330 core\nvoid main(){}");
             night=program("#version 330 core\nout vec2 pos;void main(){pos=vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1);gl_Position=vec4(pos,0,1);}",source("night.frag"));
+            spindrift=program(source("spindrift.vert"),source("spindrift.frag"));
             flakes=program(source("snow.vert"),source("snow.frag"));
             main=program(source("station.vert"),source("station.frag"));
             wire=program("#version 330 core\nlayout(location=0) in vec3 pos; uniform mat4 mvp;void main(){gl_Position=mvp*vec4(pos,1);}",
@@ -281,9 +282,6 @@ final class Lighting implements AutoCloseable {
             glUniform3f(glGetUniformLocation(main,"eye"),eye.x,eye.y,eye.z);
             glUniform1f(glGetUniformLocation(main,"cloud"),weather.cloud);
             glUniform1f(glGetUniformLocation(main,"haze"),haze);
-            glUniform1f(glGetUniformLocation(main,"spindrift"),weather.blowing);
-            glUniform2f(glGetUniformLocation(main,"drift"),(float)weather.driftX,(float)weather.driftZ);
-            glUniform2f(glGetUniformLocation(main,"wind"),weather.windX,weather.windZ);
             glUniform1f(glGetUniformLocation(main,"fogRange"),weather.visibility);
             glUniform1f(glGetUniformLocation(main,"exposure"),(float)(.38+brightness*.88));
             glUniform1f(glGetUniformLocation(main,"flash"),beam==null?0:beam.spot()?1:2);
@@ -313,7 +311,8 @@ final class Lighting implements AutoCloseable {
                 if(drum)glUniform1i(glGetUniformLocation(main,"recorder"),0);
                 if(lamp)glUniform1i(glGetUniformLocation(main,"panelLight"),0);
             }
-            float amount=Math.min(1,weather.snow+.24f*weather.blowing*weather.blowing);
+            if(weather.blowing>.01f)drawDrifts(view,proj,eye,beam,vao);
+            float amount=weather.snow;
             if(amount>.001f){
                 RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.depthMask(false);
                 glUseProgram(flakes);
@@ -384,6 +383,78 @@ final class Lighting implements AutoCloseable {
             RenderSystem.enableCull();RenderSystem.disableDepthTest();glClear(GL_DEPTH_BUFFER_BIT);
         }
     }
+    // A half-metre terrain cache follows the camera in 6 m increments. Retain the
+    // overlapping rows so walking never requires resampling the entire square.
+    private static final int GRID=96;
+    private final float[] heights=new float[GRID*GRID],previousHeights=new float[GRID*GRID];
+    private int heightMap,centerX,centerZ;
+    private void terrain(Vector3f eye){
+        int x=Math.round(eye.x/6)*6,z=Math.round(eye.z/6)*6;
+        if(heightMap!=0&&x==centerX&&z==centerZ){
+            glBindTexture(GL_TEXTURE_2D,heightMap);return;
+        }
+        boolean first=heightMap==0;
+        if(first){
+            heightMap=glGenTextures();
+            glBindTexture(GL_TEXTURE_2D,heightMap);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+        }else{
+            glBindTexture(GL_TEXTURE_2D,heightMap);
+            System.arraycopy(heights,0,previousHeights,0,heights.length);
+        }
+        for(int j=0;j<GRID;j++)for(int i=0;i<GRID;i++){
+            int u=i+2*(x-centerX),v=j+2*(z-centerZ);
+            if(!first&&u>=0&&v>=0&&u<GRID&&v<GRID){
+                heights[j*GRID+i]=previousHeights[v*GRID+u];continue;
+            }
+            double wx=x+(i-47.5)*.5,wz=z+(j-47.5)*.5;
+            double y=scene.snow.height(wx,wz);
+            // The stripped intro has only the winter road, without the station terrain grid.
+            heights[j*GRID+i]=Double.isFinite(y)?(float)y:scene.intro!=null?.50f:-50f;
+        }
+        centerX=x;centerZ=z;
+        int row=glGetInteger(GL_UNPACK_ROW_LENGTH),sx=glGetInteger(GL_UNPACK_SKIP_PIXELS),sy=glGetInteger(GL_UNPACK_SKIP_ROWS);
+        try{
+            glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_R32F,GRID,GRID,0,GL_RED,GL_FLOAT,heights);
+        }finally{
+            glPixelStorei(GL_UNPACK_ROW_LENGTH,row);glPixelStorei(GL_UNPACK_SKIP_PIXELS,sx);glPixelStorei(GL_UNPACK_SKIP_ROWS,sy);
+        }
+    }
+    private void drawDrifts(Matrix4f view,Matrix4f proj,Vector3f eye,Carry.Beam beam,int vao){
+        var w=scene.weather;
+        glUseProgram(spindrift);
+        glActiveTexture(GL_TEXTURE5);
+        try{
+            terrain(eye);
+            glUniform1i(glGetUniformLocation(spindrift,"terrain"),5);
+            glUniform2f(glGetUniformLocation(spindrift,"origin"),centerX,centerZ);
+            glUniform2f(glGetUniformLocation(spindrift,"travel"),(float)w.sweepX,(float)w.sweepZ);
+            glUniform2f(glGetUniformLocation(spindrift,"wind"),w.windX,w.windZ);
+            glUniform3f(glGetUniformLocation(spindrift,"eye"),eye.x,eye.y,eye.z);
+            glUniform1f(glGetUniformLocation(spindrift,"strength"),w.blowing);
+            glUniform1f(glGetUniformLocation(spindrift,"visibility"),w.visibility);
+            glUniform1f(glGetUniformLocation(spindrift,"clockTime"),w.skyTime);
+            glUniform1f(glGetUniformLocation(spindrift,"cloud"),w.cloud);
+            glUniform1i(glGetUniformLocation(spindrift,"torch"),beam==null?0:beam.spot()?1:2);
+            if(beam!=null){
+                var dir=beam.dir();
+                glUniform3f(glGetUniformLocation(spindrift,"beam"),dir.x,dir.y,dir.z);
+            }
+            glUniform1i(glGetUniformLocation(spindrift,"arrival"),scene.intro==null?0:1);
+            if(scene.intro!=null)matrix(spindrift,"cabin",scene.intro.cabin);
+            matrix(spindrift,"vp",new Matrix4f(proj).mul(view));
+            RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.depthMask(false);
+            glBindVertexArray(bounce.vao);
+            glDrawArraysInstanced(GL_TRIANGLES,0,72,320);
+        }finally{
+            glBindVertexArray(vao);RenderSystem.depthMask(true);RenderSystem.disableBlend();
+            glBindTexture(GL_TEXTURE_2D,chartTexture);glActiveTexture(GL_TEXTURE2);
+        }
+    }
     private int chartTexture,chartRevision=-1;
     private void bindCharts(RecorderLog log){
         glActiveTexture(GL_TEXTURE5);
@@ -418,6 +489,8 @@ final class Lighting implements AutoCloseable {
         glActiveTexture(GL_TEXTURE2);
     }
     public void close(){
+        if(heightMap!=0)glDeleteTextures(heightMap);
+        if(spindrift!=0)glDeleteProgram(spindrift);
         if(chartTexture!=0)glDeleteTextures(chartTexture);
         if(bounce!=null)bounce.close();glDeleteSamplers(raw);
         glDeleteFramebuffers(frame);glDeleteTextures(atlas);glDeleteTextures(skins);if(wire!=0)glDeleteProgram(wire);

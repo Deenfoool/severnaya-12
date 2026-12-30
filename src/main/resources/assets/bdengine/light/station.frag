@@ -92,8 +92,7 @@ float visibility(int i,vec3 n,float cosine){
     return visible*(1.-smoothstep(.295,.495,edge))/12.;
 }
 uniform bool instrumentGlass,panelLight;
-uniform float fogRange,haze,spindrift;
-uniform vec2 wind,drift;
+uniform float fogRange,haze;
 float shelter(vec3 p){
     vec3 a=abs(p-vec3(14.25,2.,9.75))-vec3(14.25,3.,9.75);
     vec3 b=abs(p-vec3(20.,2.,40.))-vec3(5.6,2.7,6.);
@@ -286,16 +285,6 @@ void main(){
     vec3 hdr=(base*light+spec)*exposure;
     vec3 mapped=hdr*(1.+hdr*.14)/(1.+hdr);
     vec3 result=pow(max(mapped,vec3(0.)),vec3(1./2.2));
-    if(spindrift>.01 && outside>.01 && n.y>.78 && paint.b>.49 && lettering==0){
-        // Wind streaks cling to the rendered surface, including sloping snowfields.
-        vec2 q=(world.xz-drift)*.19634954;
-        vec2 dir=normalize(wind+vec2(.0001));
-        vec2 h=sin(q*vec2(4.,3.)+cos(q.yx*2.));
-        vec2 ribbon=sin(31.*q+1.4*h);
-        float lane=mix(ribbon.y,ribbon.x,dir.y*dir.y);
-        float dust=smoothstep(.22,1.,lane)*(.5+.5*cos(dot(q,vec2(3.,4.))));
-        result+=vec3(.10,.12,.15)*spindrift*outside*dust;
-    }
     color=vec4(mix(result,horizon,mist),alpha);
 }
 

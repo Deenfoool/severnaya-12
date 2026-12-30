@@ -8,12 +8,13 @@ import static java.lang.Math.*;
 class Atmosphere {
     private long seed=new Random().nextLong(),day;
     double water, minimum, rotor, accumulation, driftX,driftZ,fall;
+    double sweepX,sweepZ;
     double pressure,temperature,speed,direction,humidity,soil20,soil80;
     float cloud,snow,visibility=85,aurora,windX,windZ,skyTime,blowing,fog;
     String condition="Штиль";
 
     void save(Properties p){
-        p.setProperty("weather",seed+" "+water+" "+minimum+" "+day+" "+rotor+" "+driftX+" "+driftZ+" "+fall+" "+accumulation);
+        p.setProperty("weather",seed+" "+water+" "+minimum+" "+day+" "+rotor+" "+driftX+" "+driftZ+" "+fall+" "+accumulation+" "+sweepX+" "+sweepZ+" "+skyTime);
     }
     void restore(Properties p){
         String data=p.getProperty("weather");
@@ -23,6 +24,9 @@ class Atmosphere {
         day=Long.parseLong(v[3]);rotor=Double.parseDouble(v[4]);
         driftX=Double.parseDouble(v[5]);driftZ=Double.parseDouble(v[6]);fall=Double.parseDouble(v[7]);
         accumulation=Double.parseDouble(v[8]);
+        sweepX=v.length>10?Double.parseDouble(v[9]):0;
+        sweepZ=v.length>10?Double.parseDouble(v[10]):0;
+        skyTime=v.length>11?Float.parseFloat(v[11]):0;
     }
     private double knot(long i){
         long z=seed+i*0x9E3779B97F4A7C15L;
@@ -101,6 +105,10 @@ class Atmosphere {
             rotor+=speed*step;
             driftX=(driftX+windX*step)%32;
             driftZ=(driftZ+windZ*step)%32;
+            // Surface friction slows drifting snow relative to airborne flakes.
+            double transport=step*(.35+.23*blowing);
+            sweepX=(sweepX+windX*transport)%64;
+            sweepZ=(sweepZ+windZ*transport)%64;
             fall=(fall+step*1.25)%32;
             at=end;
         }

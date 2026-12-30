@@ -40,11 +40,14 @@ final class WeatherTest {
         same(fast.water,normal.water);same(fast.accumulation,normal.accumulation);
         same(fast.minimum,normal.minimum);same(fast.rotor,normal.rotor);
         same(fast.driftX,normal.driftX);same(fast.driftZ,normal.driftZ);
+        same(fast.sweepX,normal.sweepX);same(fast.sweepZ,normal.sweepZ);
+        var frozen=start();frozen.advance(30,30,1,0);
+        same(frozen.sweepX,0);same(frozen.sweepZ,0);
         var save=new Properties();fast.save(save);
         var copy=new Atmosphere();copy.restore(save);copy.advance(3600,0,1);
         var roundTrip=new Properties();copy.save(roundTrip);
         if(!save.equals(roundTrip))throw new AssertionError("Save mismatch");
-        same(fast.pressure,copy.pressure);same(fast.visibility,copy.visibility);
+        same(fast.skyTime,copy.skyTime);same(fast.pressure,copy.pressure);same(fast.visibility,copy.visibility);
         copy.advance(74640,71040,2);
         same(copy.water,0);same(copy.temperature,copy.minimum);
         System.out.println("Weather OK "+states+" visibility "+minRange+".."+maxRange);
