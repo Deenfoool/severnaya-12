@@ -45,19 +45,48 @@ final class WindAudio implements AutoCloseable {
             nextPlay[i]=now+2_000_000_000L;
         }
     }
-    private Layer van;
+    private Layer van,cabin;
+    private double engineMix=1,walkDistance;
+    private boolean otherFoot,transmitting;
+    void step(boolean quiet){
+        String name=otherFoot?"snow_step_b":"snow_step_a";
+        otherFoot=!otherFoot;
+        effect(name,quiet?.42f:.8f);
+    }
+    void walking(double metres,boolean onSnow,boolean crouched){
+        if(!onSnow||metres==0){walkDistance=0;return;}
+        walkDistance+=metres;
+        double spacing=crouched?.46:.73;
+        if(walkDistance>=spacing){walkDistance%=spacing;step(crouched);}
+    }
+    static void effect(String name,float gain){
+        Minecraft.getInstance().getSoundManager().play(StationAudio.object(Expedition.click(name),1,gain));
+    }
+    void radioTraffic(boolean active){
+        if(active&&!transmitting)effect("radio_static",.28f);
+        transmitting=active;
+    }
     private double duck=1;
     void ride(double dt,double outside,boolean speech){
         duck+=((speech?.27:1)-duck)*(-Math.expm1(-dt*(speech?14:3)));
-        update(dt,21,outside,false);
+        update(dt,21,.15+.85*outside,false);
         if(van==null){
-            van=new Layer("diesel",SoundSource.BLOCKS);
+            van=new Layer("van_outside",SoundSource.BLOCKS);
             Minecraft.getInstance().getSoundManager().play(van);
         }
-        van.mix((float)(.16*duck),.87f);
+        if(outside<1&&cabin==null){
+            cabin=new Layer("van_inside",SoundSource.BLOCKS);
+            Minecraft.getInstance().getSoundManager().play(cabin);
+        }
+        engineMix+=(outside-engineMix)*(-Math.expm1(-dt*12));
+        van.mix((float)(.62*duck*engineMix),1);
+        if(cabin!=null)cabin.mix((float)(.62*duck*(1-engineMix)),1);
     }
     void endRide(){
-        if(van!=null){Minecraft.getInstance().getSoundManager().stop(van);van=null;}
+        var manager=Minecraft.getInstance().getSoundManager();
+        if(van!=null)manager.stop(van);
+        if(cabin!=null)manager.stop(cabin);
+        van=cabin=null;engineMix=1;
         duck=1;
     }
     private double level,exposed;

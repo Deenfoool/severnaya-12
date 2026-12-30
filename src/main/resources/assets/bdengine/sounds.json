@@ -985,5 +985,41 @@
       }
     ]
   },
-  "breath": {"sounds": [{"name": "bdengine:breath", "preload": true}]}
+  "breath": {"sounds": [{"name": "bdengine:breath", "preload": true}]},
+  "van_inside": {
+    "sounds": [
+      {
+        "name": "bdengine:van_inside",
+        "stream": true
+      }
+    ]
+  },
+  "van_outside": {
+    "sounds": [
+      {
+        "name": "bdengine:van_outside",
+        "stream": true
+      }
+    ]
+  },
+  "snow_step_a": {
+    "sounds": [
+      "bdengine:snow_step_a"
+    ]
+  },
+  "snow_step_b": {
+    "sounds": [
+      "bdengine:snow_step_b"
+    ]
+  },
+  "radio_static": {
+    "sounds": [
+      "bdengine:radio_static"
+    ]
+  },
+  "radio_off": {
+    "sounds": [
+      "bdengine:radio_off"
+    ]
+  }
 }

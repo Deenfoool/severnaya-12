@@ -426,7 +426,9 @@ final class Scene implements AutoCloseable {
                     pts[k]=p;
                     box=box==null?new AABB(p,p):box.minmax(new AABB(p,p));
                 }
-                group.parts.add(new Part(box,"minecraft:block/stone",model.skin(),pts,circuit,solid,glow?lamp:null,cube.uv()));
+                var part=new Part(box,"minecraft:block/stone",model.skin(),pts,circuit,solid,glow?lamp:null,cube.uv());
+                group.parts.add(part);
+                if(solid&&(item.startsWith("custom:s12_snow")||item.startsWith("custom:s12_firn")||item.startsWith("custom:s12_tundra")||item.startsWith("custom:s12_42_ground")))snowParts.add(part);
             }
             return;
         }
@@ -446,10 +448,12 @@ final class Scene implements AutoCloseable {
             skin>=0&&Double.parseDouble(string(n,"emissiveIntensity","0"))>0?lamp:null,null));
     }
     // Sweep the player cylinder vertically in each door’s local coordinates.
-    record Gap(double floor,double ceiling){}
+    final Set<Part> snowParts=Collections.newSetFromMap(new IdentityHashMap<>());
+    record Gap(double floor,double ceiling,boolean snow){}
     Gap gap(double x,double z,double stepTop){
+        Part ground=null;
         double floor=snow.height(x,z),ceiling=Double.POSITIVE_INFINITY;
-        if(floor>stepTop+.0001)return new Gap(Double.NEGATIVE_INFINITY,floor);
+        if(floor>stepTop+.0001)return new Gap(Double.NEGATIVE_INFINITY,floor,false);
         for(var g:groups){
             if(g.rocker!=null)continue;
             Vec3 v=g.local(new Vec3(x,0,z),g.progress);
@@ -459,11 +463,11 @@ final class Scene implements AutoCloseable {
                 double dx=Math.max(0,Math.max(b.minX-v.x,v.x-b.maxX));
                 double dz=Math.max(0,Math.max(b.minZ-v.z,v.z-b.maxZ));
                 if(dx*dx+dz*dz>=.0484||snow.terrain(p.skin))continue;
-                if(b.maxY<=stepTop+.0001)floor=Math.max(floor,b.maxY);
+                if(b.maxY<=stepTop+.0001){if(b.maxY>floor){floor=b.maxY;ground=p;}}
                 else ceiling=Math.min(ceiling,b.minY);
             }
         }
-        return new Gap(floor,ceiling);
+        return new Gap(floor,ceiling,ground==null?Double.isFinite(floor):snowParts.contains(ground)||ground.texture.contains("snow"));
     }
     double spawnY(){return spawn==null?0:spawn.pos().y;}
     // Consider support under the whole player cylinder and reject buried surfaces.

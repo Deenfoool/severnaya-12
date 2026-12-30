@@ -51,6 +51,7 @@ final class Expedition extends Screen {
         x=nx;z=nz;
         if(grounded&&gap.floor()>feet)feet=gap.floor();
     }
+    boolean snowUnderfoot;
     void physics(double dt,boolean low){
         var gap=scene.gap(x,z,feet);
         if(!Double.isFinite(gap.floor())||gap.ceiling()<feet+body()-.001){recover(feet);return;}
@@ -59,7 +60,7 @@ final class Expedition extends Screen {
         velocity-=16*dt;
         feet+=velocity*dt;
         if(feet+body()>gap.ceiling()){feet=gap.ceiling()-body();velocity=Math.min(0,velocity);}
-        grounded=feet<=gap.floor();
+        grounded=feet<=gap.floor();snowUnderfoot=grounded&&gap.snow();
         if(grounded){feet=gap.floor();velocity=0;}
         if(!Double.isFinite(feet)||feet<scene.spawnY()-8)spawn();
         heightEye=feet+body()-.17;
@@ -155,7 +156,8 @@ final class Expedition extends Screen {
             target=null;control=null;scene.aimed=null;
             notice("Предмет установлен");save();
         }else if(hand.held.radio()){
-            scene.radio.on=!scene.radio.on;radioClick(scene.radio.on);
+            WindAudio.effect(scene.radio.on?"radio_off":"radio_static",scene.radio.on?.48f:.28f);
+            scene.radio.on=!scene.radio.on;
             notice(scene.radio.status());save();
         }else if(hand.held.light()){
             scene.torch=!scene.torch;save();
@@ -859,7 +861,9 @@ final class Expedition extends Screen {
         advanceWorld(dt);
         var dir=new Vec3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
         Vec3 eye=new Vec3(x,heightEye,z);
-        scene.hand.update(dt,yaw-oldYaw,pitch-oldPitch,grounded&&!flight?Math.hypot(x-oldX,z-oldZ):0);
+        double walked=grounded&&!flight?Math.hypot(x-oldX,z-oldZ):0;
+        windAudio.walking(walked,snowUnderfoot,crouch>.5);
+        scene.hand.update(dt,yaw-oldYaw,pitch-oldPitch,walked);
         target=scene.aim(eye,dir,scene.hand.placing?3.5:mode==Difficulty.EASY?3:mode==Difficulty.NORMAL?2:1.55);
         if(scene.hand.inspect&&scene.hand.held.ruler()){
             scene.aim(eye,dir,40);
@@ -966,7 +970,7 @@ final class Expedition extends Screen {
             if(opening!=null)try{
                 if(!opening.isDone()){waitScreen(g);return;}
                 if(movie==null)movie=opening.join();
-                windAudio.ride(dt,movie.frame<movie.passengerFrame()?1:.15,!voice.current.isEmpty());
+                windAudio.ride(dt,movie.exteriorMix(),!voice.current.isEmpty());
                 if(movie.play(this,g)) {
                     if(movie.road!=null||scene!=null||!loading.isDone())return;
                 }else endMovie();
@@ -993,6 +997,7 @@ final class Expedition extends Screen {
             boolean speaking=call&&(day()!=1||shift.cue().contains("_A_")||shift.cue().startsWith("="));
             scene.radio.step(dt,speaking);
             boolean raise=call||scene.radio.sending();
+            windAudio.radioTraffic(raise);
             scene.radioLift=Math.max(0,Math.min(1,scene.radioLift+(raise?1:-1)*dt*3.6));
         }
         windAudio.station(this,dt);

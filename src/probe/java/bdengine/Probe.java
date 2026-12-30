@@ -74,8 +74,15 @@ public class Probe {
             if(Math.abs(volume.get()-.5)>.03)throw new IOException("Voice slider");
             volume.set(previous);game.keyPressed(256,0,0);game.paused=false;
             var clip=game.opening.join();
+            for(String name:java.util.List.of("van_outside","van_inside","snow_step_a","snow_step_b","radio_static","radio_off")){
+                var key=Expedition.click(name).getLocation();
+                if(mc.getSoundManager().getSoundEvent(key)==null)throw new IOException("Missing recording "+name);
+            }
             for(int frame:new int[]{0,160,470,910,1160,1280,1325,1375}){
                 clip.frame=frame;
+                double outside=clip.exteriorMix();
+                if((frame==0||frame==1375)&&outside<.9||frame==470&&outside>.1)throw new IOException("Van perspective "+frame);
+                game.windAudio.ride(.04,outside,false);
                 clip.play(game,e.getGuiGraphics());e.getGuiGraphics().flush();
                 String expected=switch(frame){case 470->"INTRO_A_001";case 910->"INTRO_A_002";case 1325->"INTRO_A_003";default->"";};
                 if(!expected.isEmpty()&&(!expected.equals(game.voice.current)||!mc.getSoundManager().isActive(game.voice.sound)))
@@ -153,6 +160,7 @@ public class Probe {
             eye=2.49f;
             clip.frame=1430;clip.play(game,e.getGuiGraphics());e.getGuiGraphics().flush();
             clip.frame=1450;if(clip.play(game,e.getGuiGraphics()))throw new Exception("intro handoff");
+            game.windAudio.endRide();
             System.out.println("Intro OK");
             String oldLang=mc.getLanguageManager().getSelected();
             mc.getLanguageManager().setSelected("en_us");

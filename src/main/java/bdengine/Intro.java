@@ -12,8 +12,15 @@ final class Intro implements AutoCloseable {
     private final List<Part> parts=new ArrayList<>();
     private final float[][] track;
     private final float[] sample=new float[15];
-    private final int fps,swap,release,passenger;
+    private final int fps,swap,release,passenger,footContact;
+    private boolean stepped;
     int passengerFrame(){return passenger;}
+    double exteriorMix(){
+        if(frame<passenger)return 1;
+        int i=Math.min(track.length-1,(int)frame);
+        // Camera Z is in van-local metres. Negative Z leads through the side door.
+        return MenuFilm.smooth((-track[i][10]-.75)/.8);
+    }
     private final Set<Integer> cuts=new HashSet<>();
     final Matrix4f cabin=new Matrix4f();
     Scene road;
@@ -28,6 +35,7 @@ final class Intro implements AutoCloseable {
         Map<String,Integer> events=new HashMap<>();
         data.getAsJsonObject("events").entrySet().forEach(e->events.put(e.getValue().getAsString(),Integer.parseInt(e.getKey())));
         cuts.add(events.get("right_pillar"));passenger=events.get("passenger");cuts.add(passenger);
+        footContact=events.get("foot_contact_look_back_along_road_begin_blink");
         swap=events.get("swap_station_during_head_turn");release=events.get("release_player");
         road=new Scene(folder.resolve(menu?"Menu.bdengine":"Severnaya-12-Intro-v04.bdengine"),this);
         if(menu)cabin.set(vehicle(track[events.get("back_out")])).invert();
@@ -55,6 +63,7 @@ final class Intro implements AutoCloseable {
     }
     boolean play(Expedition game,GuiGraphics gui){
         if(frame>=release)return false;
+        if(!stepped&&frame>=footContact){game.windAudio.step(false);stepped=true;}
         if(frame>=swap){
             close();
             if(game.scene==null){gui.fill(0,0,game.width,game.height,0xff000000);last=0;return true;}
